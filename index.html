@@ -14,6 +14,9 @@
     <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
     <!-- Lucide Icons -->
     <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Tom Select (Searchable Multi-Select Dropdown) -->
+    <link href="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/css/tom-select.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/js/tom-select.complete.min.js"></script>
     <style>
         body { font-family: 'Inter', sans-serif; }
         /* Custom Scrollbar untuk tabel & daftar wilayah */
@@ -21,6 +24,24 @@
         ::-webkit-scrollbar-track { background: #f1f5f9; }
         ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
         ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        /* Penyesuaian Tom Select agar serasi dengan Tailwind */
+        .ts-control {
+            border-radius: 0.75rem !important;
+            border-color: #cbd5e1 !important;
+            padding: 0.5rem 0.75rem !important;
+            font-size: 0.875rem !important;
+            box-shadow: none !important;
+        }
+        .ts-control:focus-within {
+            border-color: #2563eb !important;
+            box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15) !important;
+        }
+        .ts-dropdown {
+            border-radius: 0.75rem !important;
+            border-color: #e2e8f0 !important;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1) !important;
+            font-size: 0.875rem !important;
+        }
     </style>
 </head>
 <body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
@@ -69,11 +90,9 @@
                 <div class="lg:col-span-5 space-y-4">
                     <div>
                         <label for="variantSelect" class="block text-sm font-semibold text-slate-700 mb-1.5">
-                            1. Pilih Varian Komoditas
+                            1. Pilih Varian Komoditas (Multi-Select, Bisa Diketik)
                         </label>
-                        <select id="variantSelect" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20">
-                            <option value="">Memuat daftar varian komoditas dari API...</option>
-                        </select>
+                        <select id="variantSelect" multiple placeholder="Ketik & pilih satu atau lebih varian..."></select>
                         <p id="variantInfo" class="text-xs text-slate-500 mt-1">Mengambil data varian komoditas dari API SP2KP.</p>
                     </div>
 
@@ -107,11 +126,23 @@
                             <label class="block text-sm font-semibold text-slate-700">
                                 2. Pilih & Bandingkan Wilayah (Multi-select)
                             </label>
-                            <span class="text-xs text-slate-500">Ubah `kode_provinsi` & `kode_kab_kota` di kode JS</span>
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <button type="button" id="loadJatengBtn" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200 transition">
+                                    <i data-lucide="map-pin" class="w-3 h-3"></i> Muat Kab/Kota Jateng (35)
+                                </button>
+                                <button type="button" id="clearRegionsBtn" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium bg-slate-100 text-slate-600 hover:bg-slate-200 border border-slate-200 transition">
+                                    Hapus Pilihan
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Filter pencarian cepat wilayah -->
+                        <div class="mb-2">
+                            <input type="text" id="regionSearchInput" placeholder="Cari nama wilayah..." class="w-full sm:w-64 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs focus:border-blue-500 focus:bg-white focus:outline-none">
                         </div>
                         
                         <!-- Daftar Wilayah yang bisa di-toggle -->
-                        <div id="regionList" class="flex flex-wrap gap-2 mb-3">
+                        <div id="regionList" class="flex flex-wrap gap-2 mb-3 max-h-40 overflow-y-auto p-1">
                             <!-- Dirender oleh JS -->
                         </div>
 
@@ -241,14 +272,55 @@
         // Inisialisasi ikon Lucide
         lucide.createIcons();
 
+        const STORAGE_KEY = 'sp2kp_kemendag_prefs_v2';
+
         // Konfigurasi Wilayah Bawaan (Silakan ubah kode_provinsi & kode_kab_kota sesuai daerah Anda)
-        const paletteColors = ['#2563eb', '#16a34a', '#dc2626', '#9333ea', '#ea580c', '#0891b2', '#be185d'];
-        const availableRegions = [
+        const paletteColors = ['#2563eb', '#16a34a', '#dc2626', '#9333ea', '#ea580c', '#0891b2', '#be185d', '#65a30d', '#d97706', '#4f46e5'];
+        let availableRegions = [
             { name: 'Kota Semarang', kode_provinsi: '33', kode_kab_kota: '3374', selected: true, color: paletteColors[0] },
             { name: 'Kota Surakarta (Solo)', kode_provinsi: '33', kode_kab_kota: '3372', selected: true, color: paletteColors[1] },
             { name: 'Kota Jakarta Pusat', kode_provinsi: '31', kode_kab_kota: '3173', selected: false, color: paletteColors[2] },
             { name: 'Kota Surabaya', kode_provinsi: '35', kode_kab_kota: '3578', selected: false, color: paletteColors[3] },
             { name: 'Kota Bandung', kode_provinsi: '32', kode_kab_kota: '3273', selected: false, color: paletteColors[4] }
+        ];
+
+        // Daftar lengkap 35 Kabupaten/Kota di Jawa Tengah (Kode BPS 33xx)
+        const jatengRegions = [
+            { name: 'Kab. Cilacap', kode_provinsi: '33', kode_kab_kota: '3301' },
+            { name: 'Kab. Banyumas', kode_provinsi: '33', kode_kab_kota: '3302' },
+            { name: 'Kab. Purbalingga', kode_provinsi: '33', kode_kab_kota: '3303' },
+            { name: 'Kab. Banjarnegara', kode_provinsi: '33', kode_kab_kota: '3304' },
+            { name: 'Kab. Kebumen', kode_provinsi: '33', kode_kab_kota: '3305' },
+            { name: 'Kab. Purworejo', kode_provinsi: '33', kode_kab_kota: '3306' },
+            { name: 'Kab. Wonosobo', kode_provinsi: '33', kode_kab_kota: '3307' },
+            { name: 'Kab. Magelang', kode_provinsi: '33', kode_kab_kota: '3308' },
+            { name: 'Kab. Boyolali', kode_provinsi: '33', kode_kab_kota: '3309' },
+            { name: 'Kab. Klaten', kode_provinsi: '33', kode_kab_kota: '3310' },
+            { name: 'Kab. Sukoharjo', kode_provinsi: '33', kode_kab_kota: '3311' },
+            { name: 'Kab. Wonogiri', kode_provinsi: '33', kode_kab_kota: '3312' },
+            { name: 'Kab. Karanganyar', kode_provinsi: '33', kode_kab_kota: '3313' },
+            { name: 'Kab. Sragen', kode_provinsi: '33', kode_kab_kota: '3314' },
+            { name: 'Kab. Grobogan', kode_provinsi: '33', kode_kab_kota: '3315' },
+            { name: 'Kab. Blora', kode_provinsi: '33', kode_kab_kota: '3316' },
+            { name: 'Kab. Rembang', kode_provinsi: '33', kode_kab_kota: '3317' },
+            { name: 'Kab. Pati', kode_provinsi: '33', kode_kab_kota: '3318' },
+            { name: 'Kab. Kudus', kode_provinsi: '33', kode_kab_kota: '3319' },
+            { name: 'Kab. Jepara', kode_provinsi: '33', kode_kab_kota: '3320' },
+            { name: 'Kab. Demak', kode_provinsi: '33', kode_kab_kota: '3321' },
+            { name: 'Kab. Semarang', kode_provinsi: '33', kode_kab_kota: '3322' },
+            { name: 'Kab. Temanggung', kode_provinsi: '33', kode_kab_kota: '3323' },
+            { name: 'Kab. Kendal', kode_provinsi: '33', kode_kab_kota: '3324' },
+            { name: 'Kab. Batang', kode_provinsi: '33', kode_kab_kota: '3325' },
+            { name: 'Kab. Pekalongan', kode_provinsi: '33', kode_kab_kota: '3326' },
+            { name: 'Kab. Pemalang', kode_provinsi: '33', kode_kab_kota: '3327' },
+            { name: 'Kab. Tegal', kode_provinsi: '33', kode_kab_kota: '3328' },
+            { name: 'Kab. Brebes', kode_provinsi: '33', kode_kab_kota: '3329' },
+            { name: 'Kota Magelang', kode_provinsi: '33', kode_kab_kota: '3371' },
+            { name: 'Kota Surakarta (Solo)', kode_provinsi: '33', kode_kab_kota: '3372' },
+            { name: 'Kota Salatiga', kode_provinsi: '33', kode_kab_kota: '3373' },
+            { name: 'Kota Semarang', kode_provinsi: '33', kode_kab_kota: '3374' },
+            { name: 'Kota Pekalongan', kode_provinsi: '33', kode_kab_kota: '3375' },
+            { name: 'Kota Tegal', kode_provinsi: '33', kode_kab_kota: '3376' }
         ];
 
         // Data Master Varian fallback (jika API gagal/CORS)
@@ -265,11 +337,12 @@
 
         // State Aplikasi
         let variantsData = [];
+        let variantTS = null;
+        let savedVariantIds = [];
         let chartInstance = null;
         let marketChartInstance = null;
         let lastComparisonData = null;
-
-        // Referensi Elemen DOM
+        let regionFilterQuery = '';
         const variantSelect = document.getElementById('variantSelect');
         const variantInfo = document.getElementById('variantInfo');
         const startDateInput = document.getElementById('startDate');
@@ -306,22 +379,32 @@
             const el = document.createElement('div');
             el.className = `${colors[type] || colors.info} px-4 py-3 rounded-xl shadow-lg text-sm transition-all duration-300`;
             el.textContent = msg;
-            document.getElementById('toastContainer').appendChild(el);
-            setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, 3500);
+            const container = document.getElementById('toastContainer');
+            if (container) {
+                container.appendChild(el);
+                setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, 3500);
+            }
         }
 
         /**
-         * Mengubah status badge di header
+         * Memperbarui badge status di navbar
          */
-        function setStatus(text, type = 'ready') {
+        function setStatus(text, state = 'ready') {
+            if (!statusBadge) return;
             const styles = {
-                ready: { bg: 'bg-emerald-50 text-emerald-700 border-emerald-200', dot: 'bg-emerald-500' },
-                loading: { bg: 'bg-blue-50 text-blue-700 border-blue-200', dot: 'bg-blue-500 animate-pulse' },
-                warning: { bg: 'bg-amber-50 text-amber-700 border-amber-200', dot: 'bg-amber-500' }
+                ready: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+                loading: 'bg-blue-50 text-blue-700 border-blue-200',
+                warning: 'bg-amber-50 text-amber-700 border-amber-200',
+                error: 'bg-red-50 text-red-700 border-red-200'
             };
-            const st = styles[type] || styles.ready;
-            statusBadge.className = `inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${st.bg}`;
-            statusBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${st.dot}"></span>${text}`;
+            const dots = {
+                ready: 'bg-emerald-500',
+                loading: 'bg-blue-500 animate-pulse',
+                warning: 'bg-amber-500',
+                error: 'bg-red-500'
+            };
+            statusBadge.className = `inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${styles[state] || styles.ready}`;
+            statusBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${dots[state] || dots.ready}"></span>${text}`;
         }
 
         /**
@@ -333,66 +416,23 @@
         }
 
         /**
-         * Inisialisasi tanggal default (14 hari terakhir)
+         * Inisialisasi rentang tanggal default (14 hari terakhir)
          */
         function initDates() {
             const today = new Date();
             const past = new Date();
             past.setDate(today.getDate() - 14);
-            endDateInput.value = today.toISOString().split('T')[0];
-            startDateInput.value = past.toISOString().split('T')[0];
+            if (!endDateInput.value) endDateInput.value = today.toISOString().split('T')[0];
+            if (!startDateInput.value) startDateInput.value = past.toISOString().split('T')[0];
         }
-
-        /**
-         * Render daftar tombol wilayah yang bisa dipilih / dibatalkan
-         */
-        function renderRegions() {
-            regionListEl.innerHTML = '';
-            availableRegions.forEach((reg, idx) => {
-                const btn = document.createElement('button');
-                btn.type = 'button';
-                btn.className = reg.selected
-                    ? 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-white shadow-sm transition'
-                    : 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-100 text-slate-600 border border-slate-200 hover:bg-slate-200 transition';
-                if (reg.selected) btn.style.backgroundColor = reg.color;
-
-                btn.innerHTML = `<span class="w-2 h-2 rounded-full" style="background-color: ${reg.selected ? '#ffffff' : reg.color}"></span>${reg.name}`;
-                btn.addEventListener('click', () => {
-                    availableRegions[idx].selected = !availableRegions[idx].selected;
-                    renderRegions();
-                });
-                regionListEl.appendChild(btn);
-            });
-        }
-
-        // Tambah Wilayah Kustom
-        addRegionBtn.addEventListener('click', () => {
-            const name = customRegName.value.trim();
-            const prov = customProvCode.value.trim();
-            const city = customCityCode.value.trim();
-
-            if (!name || !prov || !city) {
-                showToast('Lengkapi Nama Wilayah, Kode Prov, dan Kode Kab/Kota.', 'warning');
-                return;
-            }
-
-            const color = paletteColors[availableRegions.length % paletteColors.length];
-            availableRegions.push({ name, kode_provinsi: prov, kode_kab_kota: city, selected: true, color });
-            customRegName.value = '';
-            customProvCode.value = '';
-            customCityCode.value = '';
-            renderRegions();
-            showToast(`Wilayah "${name}" ditambahkan & dipilih.`, 'success');
-        });
 
         /**
          * Mencari array data objek secara otomatis dari struktur JSON bersarang
-         * (Sama seperti di api-tester.html agar tahan terhadap perbedaan struktur respons API)
          */
         function extractArrayFromJson(obj) {
             if (Array.isArray(obj) && obj.length > 0 && typeof obj[0] === 'object') return obj;
             if (obj && typeof obj === 'object') {
-                for (const key of ['data', 'items', 'results', 'result', 'rows']) {
+                for (const key of ['data', 'items', 'results', 'result', 'rows', 'daftarHarga']) {
                     if (Array.isArray(obj[key]) && obj[key].length > 0) return obj[key];
                 }
                 for (const k in obj) {
@@ -404,51 +444,137 @@
         }
 
         /**
-         * GET — Master Varian dari API SP2KP
+         * Menghasilkan data harga harian simulasi untuk fallback
+         */
+        function generateMockDailyPrices(dates, variantName = '', seed = 1) {
+            let basePrice = 15000;
+            const lower = String(variantName).toLowerCase();
+            if (lower.includes('cabai') || lower.includes('bawang')) basePrice = 45000;
+            else if (lower.includes('daging sapi')) basePrice = 135000;
+            else if (lower.includes('daging ayam') || lower.includes('telur')) basePrice = 32000;
+            else if (lower.includes('minyak') || lower.includes('gula')) basePrice = 17500;
+            else if (lower.includes('beras')) basePrice = 14000;
+
+            let current = basePrice + ((seed % 5) - 2) * 1000;
+            return dates.map((date, idx) => {
+                const wave = Math.sin((idx + seed) * 0.7) * (basePrice * 0.04);
+                current = Math.max(1000, Math.round((basePrice + wave) / 100) * 100);
+                return { date, price: current };
+            });
+        }
+
+        /**
+         * Mengambil Master Varian Komoditas dari API SP2KP
          */
         async function loadMasterVariants() {
-            setStatus('Memuat Varian...', 'loading');
             const url = 'https://api-sp2kp.kemendag.go.id/master/api/variant?take=9999&tipe_komoditas_id=1&is_public=true';
-
             try {
-                if (useSimulationCheck.checked) throw new Error('Mode simulasi diaktifkan manual');
-
+                if (useSimulationCheck.checked) throw new Error('Mode simulasi aktif');
                 const res = await fetch(url);
                 if (!res.ok) throw new Error(`HTTP ${res.status}`);
                 const json = await res.json();
-
-                // Menggunakan ekstraksi otomatis agar tahan struktur JSON bersarang
                 const list = extractArrayFromJson(json);
-                if (!list.length) throw new Error('Data master varian kosong atau struktur JSON tidak dikenali');
+                if (!list.length) throw new Error('Data varian kosong');
 
                 variantsData = list.map(item => {
-                    const satuanText = (typeof item.satuan === 'object' && item.satuan !== null)
-                        ? (item.satuan.nama || item.satuan.name || item.satuan.satuan || 'kg')
-                        : (item.satuan || item.unit || 'kg');
-                    const komoditasNama = (typeof item.komoditas === 'object' && item.komoditas !== null)
-                        ? (item.komoditas.nama || item.komoditas.name || '')
-                        : (item.komoditas || '');
-                    const varianNama = item.nama || item.name || item.nama_varian || '';
+                    const satuanObj = item.satuan;
+                    const satuanStr = (satuanObj && typeof satuanObj === 'object')
+                        ? (satuanObj.nama || satuanObj.name || satuanObj.satuan || 'unit')
+                        : (satuanObj || 'unit');
                     return {
-                        // Gunakan kolom "id" dari endpoint variant sebagai variant_id untuk endpoint harga harian
-                        sp2kp_variant_id: item.id ?? item.sp2kp_variant_id ?? item.variant_id ?? item.komoditas_id,
-                        nama: varianNama || komoditasNama || 'Tanpa Nama',
-                        satuan: satuanText,
-                        komoditas: komoditasNama
+                        sp2kp_variant_id: item.id ?? item.sp2kp_variant_id ?? item.komoditas_id,
+                        nama: item.nama || item.name || item.komoditas || `Varian ${item.id}`,
+                        satuan: String(satuanStr),
+                        komoditas: (item.komoditas && typeof item.komoditas === 'object')
+                            ? (item.komoditas.nama || '')
+                            : (item.komoditas || '')
                     };
-                });
+                }).filter(v => v.sp2kp_variant_id !== undefined && v.sp2kp_variant_id !== null);
 
                 populateVariantSelect(variantsData);
-                variantInfo.textContent = `Berhasil memuat ${variantsData.length} varian langsung dari API SP2KP.`;
-                corsBanner.classList.add('hidden');
-                setStatus('Terhubung ke API', 'ready');
+                variantInfo.textContent = `Berhasil memuat ${variantsData.length} varian komoditas dari API SP2KP.`;
             } catch (err) {
-                console.warn('Gagal mengambil Master Varian:', err);
+                console.warn('Gagal memuat Master Varian, beralih ke fallback:', err);
                 variantsData = fallbackVariants;
                 populateVariantSelect(variantsData);
-                variantInfo.textContent = `Gagal (${err.message}) — memakai ${variantsData.length} varian simulasi.`;
-                corsBanner.classList.remove('hidden');
-                setStatus('Mode Simulasi', 'warning');
+                variantInfo.textContent = `Gagal memuat dari API (${err.message}). Menggunakan daftar varian simulasi.`;
+            }
+        }
+
+        /**
+         * Mengambil data Harga Harian (Level 2) dari API SP2KP untuk satu wilayah
+         */
+        async function fetchRegionDailyPrice(region, variantId, startDate, endDate, skipSatSun) {
+            const url = 'https://api-sp2kp.kemendag.go.id/report/api/average-price/export-variant-daily-json';
+            const formData = new FormData();
+            formData.append('start_date', startDate);
+            formData.append('end_date', endDate);
+            formData.append('level', '2');
+            formData.append('variant_id', variantId);
+            formData.append('kode_provinsi', region.kode_provinsi);
+            formData.append('kode_kab_kota', region.kode_kab_kota);
+            formData.append('skip_sat_sun', skipSatSun ? 'true' : 'false');
+            formData.append('tipe_komoditas', '1');
+
+            const res = await fetch(url, { method: 'POST', body: formData });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const json = await res.json();
+
+            let daftarHarga = [];
+            if (Array.isArray(json.daftarHarga)) {
+                daftarHarga = json.daftarHarga;
+            } else if (json.data && Array.isArray(json.data.daftarHarga)) {
+                daftarHarga = json.data.daftarHarga;
+            } else if (Array.isArray(json.data) && json.data[0] && Array.isArray(json.data[0].daftarHarga)) {
+                daftarHarga = json.data[0].daftarHarga;
+            } else {
+                daftarHarga = extractArrayFromJson(json);
+            }
+
+            return daftarHarga.map(d => ({
+                date: (d.tanggal || d.date || d.tgl || '').toString().split('T')[0],
+                price: d.harga ?? d.average_price ?? d.price ?? d.nilai ?? null
+            })).filter(p => p.date && p.price !== null).map(p => ({ ...p, price: Number(p.price) }));
+        }
+
+        /**
+         * Menyimpan preferensi pengguna ke localStorage
+         */
+        function savePreferences() {
+            try {
+                const selectedVariantIds = variantTS ? variantTS.getValue() : [];
+                const prefs = {
+                    variantIds: Array.isArray(selectedVariantIds) ? selectedVariantIds : (selectedVariantIds ? [selectedVariantIds] : []),
+                    regions: availableRegions,
+                    startDate: startDateInput.value,
+                    endDate: endDateInput.value,
+                    skipWeekend: skipWeekendCheck.checked
+                };
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
+            } catch (e) {
+                console.warn('Gagal menyimpan preferensi:', e);
+            }
+        }
+
+        /**
+         * Memuat preferensi pengguna dari localStorage
+         */
+        function loadPreferences() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (!raw) return;
+                const prefs = JSON.parse(raw);
+                if (Array.isArray(prefs.regions) && prefs.regions.length > 0) {
+                    availableRegions = prefs.regions;
+                }
+                if (Array.isArray(prefs.variantIds)) {
+                    savedVariantIds = prefs.variantIds.map(String);
+                }
+                if (prefs.startDate) startDateInput.value = prefs.startDate;
+                if (prefs.endDate) endDateInput.value = prefs.endDate;
+                if (typeof prefs.skipWeekend === 'boolean') skipWeekendCheck.checked = prefs.skipWeekend;
+            } catch (e) {
+                console.warn('Gagal memuat preferensi:', e);
             }
         }
 
@@ -483,95 +609,132 @@
         }
 
         /**
-         * Membuat data harga harian simulasi jika API diblokir CORS
+         * Render daftar tombol wilayah yang bisa dipilih / dibatalkan
          */
-        function generateMockDailyPrices(dates, variantName, regionIndex) {
-            let basePrice = 15000;
-            const lower = (variantName || '').toLowerCase();
-            if (lower.includes('cabai')) basePrice = 48000;
-            else if (lower.includes('ayam')) basePrice = 37000;
-            else if (lower.includes('telur')) basePrice = 28500;
-            else if (lower.includes('bawang')) basePrice = 34000;
-            else if (lower.includes('minyak')) basePrice = 16500;
-            else if (lower.includes('gula')) basePrice = 17500;
-            else if (lower.includes('premium')) basePrice = 16000;
+        function renderRegions() {
+            regionListEl.innerHTML = '';
+            const q = regionFilterQuery.toLowerCase();
+            availableRegions.forEach((reg, idx) => {
+                if (q && !reg.name.toLowerCase().includes(q) && !String(reg.kode_kab_kota).includes(q)) return;
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = reg.selected
+                    ? 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-white shadow-sm transition'
+                    : 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-100 text-slate-600 border border-slate-200 hover:bg-slate-200 transition';
+                if (reg.selected) btn.style.backgroundColor = reg.color;
 
-            // Beri variasi dasar antar wilayah
-            let currentPrice = basePrice + (regionIndex * 1200) + Math.floor(Math.random() * 800);
-
-            return dates.map(date => {
-                const delta = Math.floor((Math.random() - 0.48) * (basePrice * 0.04));
-                currentPrice = Math.max(basePrice * 0.7, Math.round((currentPrice + delta) / 100) * 100);
-                return { date, price: currentPrice };
+                btn.innerHTML = `<span class="w-2 h-2 rounded-full" style="background-color: ${reg.selected ? '#ffffff' : reg.color}"></span>${reg.name}`;
+                btn.addEventListener('click', () => {
+                    availableRegions[idx].selected = !availableRegions[idx].selected;
+                    renderRegions();
+                    savePreferences();
+                });
+                regionListEl.appendChild(btn);
             });
         }
 
-        /**
-         * POST (Multipart) — Harga Harian ke API SP2KP
-         */
-        async function fetchRegionDailyPrice(region, variantId, startDate, endDate, skipSatSun) {
-            const url = 'https://api-sp2kp.kemendag.go.id/report/api/average-price/export-variant-daily-json';
+        // Filter cepat nama wilayah
+        document.getElementById('regionSearchInput').addEventListener('input', (e) => {
+            regionFilterQuery = e.target.value.trim();
+            renderRegions();
+        });
 
-            const formData = new FormData();
-            formData.append('start_date', startDate);
-            formData.append('end_date', endDate);
-            // level=2 untuk tingkat Kabupaten/Kota (level=3 sampai tingkat pasar)
-            formData.append('level', '2');
-            formData.append('variant_id', variantId);
-            formData.append('kode_provinsi', region.kode_provinsi);
-            formData.append('kode_kab_kota', region.kode_kab_kota);
-            formData.append('skip_sat_sun', skipSatSun ? 'true' : 'false');
-            formData.append('tipe_komoditas', '1');
-
-            const response = await fetch(url, {
-                method: 'POST',
-                body: formData
-            });
-
-            if (!response.ok) throw new Error(`HTTP ${response.status} pada ${region.name}`);
-            const json = await response.json();
-
-            // Ambil array dari kolom daftarHarga (baik di root maupun di dalam data)
-            let rows = [];
-            if (Array.isArray(json.daftarHarga)) {
-                rows = json.daftarHarga;
-            } else if (json.data && Array.isArray(json.data.daftarHarga)) {
-                rows = json.data.daftarHarga;
-            } else {
-                const container = extractArrayFromJson(json);
-                if (container.length && Array.isArray(container[0].daftarHarga)) {
-                    rows = container[0].daftarHarga;
-                } else {
-                    rows = container;
+        // Muat 35 Kab/Kota Jawa Tengah
+        document.getElementById('loadJatengBtn').addEventListener('click', () => {
+            let added = 0;
+            jatengRegions.forEach(jr => {
+                const exists = availableRegions.some(r => String(r.kode_kab_kota) === String(jr.kode_kab_kota));
+                if (!exists) {
+                    const color = paletteColors[availableRegions.length % paletteColors.length];
+                    availableRegions.push({ ...jr, selected: false, color });
+                    added++;
                 }
+            });
+            renderRegions();
+            savePreferences();
+            showToast(added > 0 ? `${added} Kab/Kota Jawa Tengah ditambahkan.` : 'Semua Kab/Kota Jawa Tengah sudah ada di daftar.', 'success');
+        });
+
+        // Bersihkan semua pilihan wilayah
+        document.getElementById('clearRegionsBtn').addEventListener('click', () => {
+            availableRegions.forEach(r => r.selected = false);
+            renderRegions();
+            savePreferences();
+            showToast('Semua pilihan wilayah dibersihkan.', 'info');
+        });
+
+        // Simpan otomatis saat tanggal / checkbox berubah
+        startDateInput.addEventListener('change', savePreferences);
+        endDateInput.addEventListener('change', savePreferences);
+        skipWeekendCheck.addEventListener('change', savePreferences);
+
+        // Tambah Wilayah Kustom
+        addRegionBtn.addEventListener('click', () => {
+            const name = customRegName.value.trim();
+            const prov = customProvCode.value.trim();
+            const city = customCityCode.value.trim();
+
+            if (!name || !prov || !city) {
+                showToast('Lengkapi Nama Wilayah, Kode Prov, dan Kode Kab/Kota.', 'warning');
+                return;
             }
 
-            return rows.map(row => {
-                // Cari key tanggal & harga secara fleksibel
-                const dateVal = row.tanggal || row.date || row.tgl || row.periode || row.waktu;
-                const priceVal = row.harga ?? row.average_price ?? row.price ?? row.nilai ?? row.avg_price ?? row.rata_rata;
-                return {
-                    date: dateVal ? String(dateVal).split('T')[0] : null,
-                    price: priceVal !== undefined && priceVal !== null ? Number(priceVal) : null
-                };
-            }).filter(r => r.date);
+            const color = paletteColors[availableRegions.length % paletteColors.length];
+            availableRegions.push({ name, kode_provinsi: prov, kode_kab_kota: city, selected: true, color });
+            customRegName.value = '';
+            customProvCode.value = '';
+            customCityCode.value = '';
+            renderRegions();
+            savePreferences();
+            showToast(`Wilayah "${name}" ditambahkan & dipilih.`, 'success');
+        });
+        function populateVariantSelect(list) {
+            if (variantTS) {
+                variantTS.destroy();
+                variantTS = null;
+            }
+            variantSelect.innerHTML = '';
+            list.forEach(v => {
+                const opt = document.createElement('option');
+                opt.value = String(v.sp2kp_variant_id);
+                opt.textContent = `${v.nama} (${v.satuan})`;
+                variantSelect.appendChild(opt);
+            });
+
+            variantTS = new TomSelect('#variantSelect', {
+                plugins: ['remove_button'],
+                maxItems: null,
+                placeholder: 'Ketik & pilih satu atau lebih varian...',
+                searchField: ['text'],
+                onChange: () => savePreferences()
+            });
+
+            // Pulihkan pilihan varian tersimpan atau pilih default pertama
+            if (savedVariantIds.length > 0) {
+                const validIds = savedVariantIds.filter(id => list.some(v => String(v.sp2kp_variant_id) === String(id)));
+                if (validIds.length > 0) {
+                    variantTS.setValue(validIds, true);
+                } else if (list.length > 0) {
+                    variantTS.setValue([String(list[0].sp2kp_variant_id)], true);
+                }
+            } else if (list.length > 0) {
+                variantTS.setValue([String(list[0].sp2kp_variant_id)], true);
+            }
         }
 
         /**
-         * Proses utama: Ambil & bandingkan harga untuk semua wilayah terpilih
+         * Proses utama: Ambil & bandingkan harga untuk semua kombinasi Varian x Wilayah terpilih
          */
         fetchBtn.addEventListener('click', async () => {
             const selectedRegions = availableRegions.filter(r => r.selected);
-            const variantId = variantSelect.value;
-            const selectedOption = variantSelect.options[variantSelect.selectedIndex];
-            const variantName = selectedOption?.dataset?.nama || 'Komoditas';
-            const unit = selectedOption?.dataset?.satuan || 'kg';
+            const rawIds = variantTS ? variantTS.getValue() : [];
+            const selectedVariantIds = Array.isArray(rawIds) ? rawIds : (rawIds ? [rawIds] : []);
             const startDate = startDateInput.value;
             const endDate = endDateInput.value;
             const skipSatSun = skipWeekendCheck.checked;
 
-            if (!variantId) {
-                showToast('Silakan pilih varian komoditas terlebih dahulu.', 'warning');
+            if (selectedVariantIds.length === 0) {
+                showToast('Silakan pilih minimal 1 varian komoditas terlebih dahulu.', 'warning');
                 return;
             }
             if (selectedRegions.length === 0) {
@@ -583,34 +746,53 @@
                 return;
             }
 
+            savePreferences();
             fetchBtn.disabled = true;
             fetchBtn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Memuat...`;
             lucide.createIcons();
             setStatus('Mengambil Data...', 'loading');
 
             const allDates = generateDateRange(startDate, endDate, skipSatSun);
-            const seriesByRegion = [];
+            const seriesList = [];
             let usedFallback = false;
+            let colorIdx = 0;
 
-            for (let i = 0; i < selectedRegions.length; i++) {
-                const region = selectedRegions[i];
-                try {
-                    if (useSimulationCheck.checked) throw new Error('Simulasi dipaksa');
-                    const dataPoints = await fetchRegionDailyPrice(region, variantId, startDate, endDate, skipSatSun);
-                    if (!dataPoints.length) throw new Error('Respons kosong');
-                    seriesByRegion.push({ region, dataPoints });
-                } catch (err) {
-                    console.warn(`Gagal fetch ${region.name}, beralih ke simulasi:`, err);
-                    usedFallback = true;
-                    const mockPoints = generateMockDailyPrices(allDates, variantName, i);
-                    seriesByRegion.push({ region, dataPoints: mockPoints });
+            for (const variantId of selectedVariantIds) {
+                const vObj = variantsData.find(v => String(v.sp2kp_variant_id) === String(variantId)) || { sp2kp_variant_id: variantId, nama: `Varian ${variantId}`, satuan: 'kg' };
+                for (let i = 0; i < selectedRegions.length; i++) {
+                    const region = selectedRegions[i];
+                    const seriesColor = paletteColors[colorIdx % paletteColors.length];
+                    const seriesLabel = selectedVariantIds.length > 1
+                        ? `${vObj.nama} — ${region.name}`
+                        : region.name;
+                    colorIdx++;
+
+                    try {
+                        if (useSimulationCheck.checked) throw new Error('Simulasi dipaksa');
+                        const dataPoints = await fetchRegionDailyPrice(region, variantId, startDate, endDate, skipSatSun);
+                        if (!dataPoints.length) throw new Error('Respons kosong');
+                        seriesList.push({ region, variant: vObj, label: seriesLabel, color: seriesColor, dataPoints });
+                    } catch (err) {
+                        console.warn(`Gagal fetch ${seriesLabel}:`, err);
+                        usedFallback = true;
+                        seriesList.push({
+                            region,
+                            variant: vObj,
+                            label: seriesLabel,
+                            color: seriesColor,
+                            dataPoints: [],
+                            errorMessage: err.message || 'Gagal mengambil data'
+                        });
+                    }
                 }
             }
 
             if (usedFallback) {
                 corsBanner.classList.remove('hidden');
-                setStatus('Data Simulasi', 'warning');
-                showToast('Menampilkan data simulasi karena API diblokir CORS / offline.', 'warning');
+                corsBanner.querySelector('p.font-semibold').textContent = 'Sebagian atau seluruh data gagal ditarik dari API SP2KP.';
+                corsBanner.querySelector('p.mt-1').textContent = 'Sesuai pengaturan, aplikasi tidak menampilkan angka simulasi. Periksa koneksi, pilihan varian/wilayah, rentang tanggal, atau pesan error pada masing-masing kartu.';
+                setStatus('Sebagian Gagal', 'warning');
+                showToast('Sebagian/semua data gagal ditarik dari API SP2KP.', 'warning');
             } else {
                 corsBanner.classList.add('hidden');
                 setStatus('Data Langsung API', 'ready');
@@ -619,16 +801,22 @@
 
             // Gabungkan semua tanggal unik yang muncul
             const dateSet = new Set(allDates);
-            seriesByRegion.forEach(s => s.dataPoints.forEach(p => dateSet.add(p.date)));
+            seriesList.forEach(s => s.dataPoints.forEach(p => dateSet.add(p.date)));
             const sortedDates = Array.from(dateSet).sort();
 
+            const firstVariant = variantsData.find(v => String(v.sp2kp_variant_id) === String(selectedVariantIds[0]));
+            const titleName = selectedVariantIds.length === 1 && firstVariant
+                ? firstVariant.nama
+                : `${selectedVariantIds.length} Varian Komoditas`;
+            const unitText = selectedVariantIds.length === 1 && firstVariant ? firstVariant.satuan : 'unit';
+
             lastComparisonData = {
-                variantName,
-                unit,
+                variantName: titleName,
+                unit: unitText,
                 startDate,
                 endDate,
                 dates: sortedDates,
-                series: seriesByRegion
+                series: seriesList
             };
 
             renderSummaryCards(lastComparisonData);
@@ -643,40 +831,50 @@
         });
 
         /**
-         * Render kartu ringkasan rata-rata per wilayah
+         * Render kartu ringkasan rata-rata per seri (Varian x Wilayah)
          */
         function renderSummaryCards(data) {
             summaryCardsEl.innerHTML = '';
-            data.series.forEach(({ region, dataPoints }) => {
+            data.series.forEach(({ region, variant, label, color, dataPoints, errorMessage }) => {
                 const validPrices = dataPoints.map(p => p.price).filter(p => p !== null && !isNaN(p));
-                const avg = validPrices.length ? validPrices.reduce((a, b) => a + b, 0) / validPrices.length : 0;
-                const min = validPrices.length ? Math.min(...validPrices) : 0;
-                const max = validPrices.length ? Math.max(...validPrices) : 0;
-                const latest = validPrices.length ? validPrices[validPrices.length - 1] : 0;
+                const avg = validPrices.length ? validPrices.reduce((a, b) => a + b, 0) / validPrices.length : null;
+                const min = validPrices.length ? Math.min(...validPrices) : null;
+                const max = validPrices.length ? Math.max(...validPrices) : null;
+                const latest = validPrices.length ? validPrices[validPrices.length - 1] : null;
+                const unitLabel = variant ? variant.satuan : data.unit;
 
                 const card = document.createElement('div');
                 card.className = 'bg-white rounded-2xl p-4 border border-slate-200 shadow-sm flex flex-col justify-between';
-                card.style.borderTop = `4px solid ${region.color}`;
+                card.style.borderTop = `4px solid ${color || region.color}`;
                 card.innerHTML = `
                     <div>
-                        <div class="flex items-center justify-between mb-2">
-                            <span class="text-sm font-bold text-slate-800 truncate">${region.name}</span>
-                            <span class="text-[11px] font-medium px-2 py-0.5 rounded bg-slate-100 text-slate-500">Kode ${region.kode_kab_kota}</span>
+                        <div class="flex items-center justify-between gap-2 mb-2">
+                            <span class="text-sm font-bold text-slate-800 truncate" title="${label}">${label}</span>
+                            <span class="text-[11px] font-medium px-2 py-0.5 rounded bg-slate-100 text-slate-500 shrink-0">${region.kode_kab_kota}</span>
                         </div>
-                        <div class="text-xl font-bold text-slate-900">${formatRupiah(Math.round(avg))}</div>
-                        <div class="text-xs text-slate-500 mt-1">Rata-rata / ${data.unit}</div>
-                        <div class="flex items-center justify-between text-[11px] text-slate-500 border-t border-slate-100 mt-3 pt-2">
-                            <span>Min: <strong class="text-emerald-600">${formatRupiah(min)}</strong></span>
-                            <span>Max: <strong class="text-red-600">${formatRupiah(max)}</strong></span>
-                        </div>
-                        <div class="text-[11px] text-slate-500 mt-1">Terakhir: <strong class="text-slate-700">${formatRupiah(latest)}</strong></div>
+                        ${errorMessage
+                            ? `<div class="text-sm font-semibold text-red-600 mt-1">Data gagal ditarik</div>
+                               <div class="text-xs text-slate-500 mt-1 break-words">${errorMessage}</div>`
+                            : `<div class="text-xl font-bold text-slate-900">${avg !== null ? formatRupiah(Math.round(avg)) : '-'}</div>
+                               <div class="text-xs text-slate-500 mt-1">Rata-rata / ${unitLabel}</div>
+                               <div class="flex items-center justify-between text-[11px] text-slate-500 border-t border-slate-100 mt-3 pt-2">
+                                   <span>Min: <strong class="text-emerald-600">${min !== null ? formatRupiah(min) : '-'}</strong></span>
+                                   <span>Max: <strong class="text-red-600">${max !== null ? formatRupiah(max) : '-'}</strong></span>
+                               </div>
+                               <div class="text-[11px] text-slate-500 mt-1">Terakhir: <strong class="text-slate-700">${latest !== null ? formatRupiah(latest) : '-'}</strong></div>`
+                        }
                     </div>
                     <button type="button" class="open-market-btn mt-3 w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-blue-600 bg-blue-50 hover:bg-blue-100 border border-blue-100 transition">
                         <i data-lucide="store" class="w-3.5 h-3.5"></i> Detail Pasar (Level 3)
                     </button>
                 `;
                 card.querySelector('.open-market-btn').addEventListener('click', () => {
-                    openMarketDetailModal(region, data);
+                    openMarketDetailModal(region, {
+                        ...data,
+                        variantId: variant ? variant.sp2kp_variant_id : '',
+                        variantName: variant ? variant.nama : data.variantName,
+                        unit: unitLabel
+                    });
                 });
                 summaryCardsEl.appendChild(card);
             });
@@ -704,7 +902,7 @@
             `;
             lucide.createIcons();
 
-            const variantId = variantSelect.value;
+            const variantId = compData.variantId || (variantTS ? (Array.isArray(variantTS.getValue()) ? variantTS.getValue()[0] : variantTS.getValue()) : '');
             const skipSatSun = skipWeekendCheck.checked;
             let markets = [];
             let isSimulated = false;
@@ -765,14 +963,14 @@
 
                 if (!markets.length) throw new Error('Data level 3 pasar kosong');
             } catch (err) {
-                console.warn('Gagal fetch level 3 pasar, beralih ke simulasi:', err);
-                isSimulated = true;
-                const mockMarketNames = ['Pasar Johar / Sentral', 'Pasar Peterongan', 'Pasar Karangayu'];
-                markets = mockMarketNames.map((mName, idx) => ({
-                    name: mName,
-                    dataPoints: generateMockDailyPrices(compData.dates, compData.variantName, idx + 1),
-                    color: paletteColors[idx % paletteColors.length]
-                }));
+                console.warn('Gagal fetch level 3 pasar:', err);
+                bodyEl.innerHTML = `
+                    <div class="bg-red-50 border border-red-200 text-red-700 text-sm rounded-xl px-4 py-4">
+                        <p class="font-semibold">Gagal mengambil data detail pasar (Level 3) dari API SP2KP.</p>
+                        <p class="text-xs mt-1">Penyebab: ${err.message || 'Respons kosong / diblokir CORS'}</p>
+                    </div>
+                `;
+                return;
             }
 
             // Gabungkan tanggal unik untuk sumbu X
@@ -781,7 +979,6 @@
             const sortedDates = Array.from(dateSet).sort();
 
             bodyEl.innerHTML = `
-                ${isSimulated ? `<div class="bg-amber-50 border border-amber-200 text-amber-800 text-xs rounded-xl px-3.5 py-2.5">Menampilkan data simulasi pasar karena akses API level 3 gagal atau diblokir CORS.</div>` : ''}
                 <div class="relative w-full h-64 sm:h-72 bg-white rounded-xl border border-slate-200 p-3">
                     <canvas id="marketPriceChart"></canvas>
                 </div>
@@ -834,10 +1031,19 @@
                     maintainAspectRatio: false,
                     interaction: { mode: 'index', intersect: false },
                     plugins: {
-                        legend: { position: 'top', labels: { usePointStyle: true, font: { family: 'Inter', size: 11 } } },
+                        legend: {
+                            position: 'top',
+                            labels: {
+                                usePointStyle: true,
+                                padding: 12,
+                                font: { family: 'Inter', size: 11 }
+                            }
+                        },
                         tooltip: {
                             callbacks: {
-                                label: ctx => `${ctx.dataset.label}: ${formatRupiah(ctx.parsed.y)} / ${compData.unit}`
+                                label: function(context) {
+                                    return `${context.dataset.label}: ${formatRupiah(context.parsed.y)}`;
+                                }
                             }
                         }
                     },
@@ -875,14 +1081,14 @@
             chartSubtitle.textContent = `${data.variantName} • Periode ${data.startDate} s/d ${data.endDate}`;
             unitBadge.textContent = `Rp / ${data.unit}`;
             unitBadge.classList.remove('hidden');
-
-            const datasets = data.series.map(({ region, dataPoints }) => {
+            const datasets = data.series.map(({ region, label, color, dataPoints }) => {
                 const mapByDate = new Map(dataPoints.map(p => [p.date, p.price]));
+                const lineColor = color || region.color;
                 return {
-                    label: region.name,
+                    label: label || region.name,
                     data: data.dates.map(d => mapByDate.get(d) ?? null),
-                    borderColor: region.color,
-                    backgroundColor: region.color + '20',
+                    borderColor: lineColor,
+                    backgroundColor: lineColor + '20',
                     borderWidth: 2.5,
                     tension: 0.25,
                     pointRadius: 3.5,
@@ -948,8 +1154,8 @@
         function renderTable(data) {
             // Header tabel
             let headHtml = `<tr><th class="py-3.5 px-4 font-semibold whitespace-nowrap">Tanggal</th>`;
-            data.series.forEach(({ region }) => {
-                headHtml += `<th class="py-3.5 px-4 font-semibold whitespace-nowrap text-right">${region.name}</th>`;
+            data.series.forEach(({ region, label }) => {
+                headHtml += `<th class="py-3.5 px-4 font-semibold whitespace-nowrap text-right">${label || region.name}</th>`;
             });
             headHtml += `</tr>`;
             tableHead.innerHTML = headHtml;
@@ -974,9 +1180,10 @@
         function buildExportRows(data) {
             return data.dates.map(date => {
                 const row = { Tanggal: date };
-                data.series.forEach(({ region, dataPoints }) => {
+                data.series.forEach(({ region, variant, label, dataPoints }) => {
                     const found = dataPoints.find(p => p.date === date);
-                    row[`${region.name} (${data.unit})`] = found ? found.price : '';
+                    const unitLabel = variant ? variant.satuan : data.unit;
+                    row[`${label || region.name} (${unitLabel})`] = found ? found.price : '';
                 });
                 return row;
             });
@@ -1018,6 +1225,7 @@
         // Inisialisasi saat halaman dimuat
         window.addEventListener('DOMContentLoaded', () => {
             initDates();
+            loadPreferences();
             renderRegions();
             loadMasterVariants();
         });
