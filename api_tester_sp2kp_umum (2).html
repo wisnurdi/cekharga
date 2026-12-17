@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>API Tester - JSON, DataTables & Chart.js</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Tom Select (Searchable Dropdown) -->
+    <link href="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/css/tom-select.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/js/tom-select.complete.min.js"></script>
+    <!-- jQuery & DataTables -->
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <link rel="stylesheet" href="https://cdn.datatables.net/1.13.7/css/jquery.dataTables.min.css">
+    <script src="https://cdn.datatables.net/1.13.7/js/jquery.dataTables.min.js"></script>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- SheetJS untuk Ekspor Excel/CSV -->
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        /* Penyesuaian tampilan Tom Select agar serasi dengan Tailwind */
+        .ts-control {
+            border-radius: 0.75rem !important;
+            border-color: #cbd5e1 !important;
+            padding: 0.55rem 0.75rem !important;
+            font-size: 0.875rem !important;
+            box-shadow: none !important;
+        }
+        .ts-control:focus-within {
+            border-color: #2563eb !important;
+            box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15) !important;
+        }
+        .ts-dropdown {
+            border-radius: 0.75rem !important;
+            border-color: #e2e8f0 !important;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1) !important;
+            font-size: 0.875rem !important;
+        }
+        /* Penyesuaian DataTables */
+        .dataTables_wrapper .dataTables_length select,
+        .dataTables_wrapper .dataTables_filter input {
+            border: 1px solid #cbd5e1;
+            border-radius: 0.5rem;
+            padding: 0.25rem 0.5rem;
+            font-size: 0.875rem;
+            outline: none;
+        }
+        .dataTables_wrapper .dataTables_filter input:focus {
+            border-color: #2563eb;
+        }
+        table.dataTable thead th {
+            background-color: #f8fafc;
+            border-bottom: 1px solid #e2e8f0 !important;
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: #475569;
+        }
+        table.dataTable tbody td {
+            font-size: 0.875rem;
+            border-bottom: 1px solid #f1f5f9;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+    <!-- Header -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="bg-indigo-600 text-white p-2 rounded-xl shadow-sm">
+                    <i data-lucide="terminal" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h1 class="font-bold text-base sm:text-lg text-slate-900 leading-tight">Web API Tester</h1>
+                    <p class="text-xs text-slate-500">Uji Endpoint • JSON, DataTables & Chart.js</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2">
+                <span id="statusIndicator" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-600 border border-slate-200">
+                    Siap Menguji
+                </span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Notifikasi Toast (pengganti alert) -->
+    <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full px-4 sm:px-0"></div>
+
+    <!-- Konten Utama -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 w-full flex-grow space-y-6">
+
+        <!-- Panel Request Builder -->
+        <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 sm:p-6 space-y-5">
+            
+            <!-- Preset Dropdown (Searchable dengan Tom Select) -->
+            <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
+                <div class="md:col-span-5">
+                    <label for="presetSelect" class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1.5">
+                        Preset Cepat (Bisa Diketik)
+                    </label>
+                    <select id="presetSelect" placeholder="Pilih atau ketik preset endpoint...">
+                        <option value="">-- Pilih Preset Endpoint --</option>
+                        <option value="sp2kp_variant">SP2KP: GET Master Varian</option>
+                        <option value="sp2kp_daily">SP2KP: POST (Multipart) Harga Harian</option>
+                        <option value="demo_users">Demo Publik (Bebas CORS): JSONPlaceholder Posts</option>
+                    </select>
+                </div>
+                <div class="md:col-span-7 flex flex-wrap sm:flex-nowrap items-end gap-2">
+                    <div class="w-full sm:w-32 shrink-0">
+                        <label for="methodSelect" class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1.5">
+                            Method
+                        </label>
+                        <select id="methodSelect" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none">
+                            <option value="GET">GET</option>
+                            <option value="POST">POST</option>
+                            <option value="PUT">PUT</option>
+                            <option value="DELETE">DELETE</option>
+                        </select>
+                    </div>
+                    <div class="w-full">
+                        <label for="endpointUrl" class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1.5">
+                            URL Endpoint
+                        </label>
+                        <input type="text" id="endpointUrl" value="https://api-sp2kp.kemendag.go.id/master/api/variant" placeholder="https://api.contoh.com/endpoint" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tipe Payload & Parameter -->
+            <div class="border-t border-slate-100 pt-4 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                        <span class="text-sm font-semibold text-slate-700">Parameter Request:</span>
+                        <div class="inline-flex rounded-xl bg-slate-100 p-1 text-xs font-medium">
+                            <button type="button" data-ptype="query" class="ptype-btn px-3 py-1 rounded-lg bg-white text-slate-900 shadow-sm transition">Query (GET)</button>
+                            <button type="button" data-ptype="formdata" class="ptype-btn px-3 py-1 rounded-lg text-slate-600 hover:text-slate-900 transition">Form-Data (Multipart)</button>
+                            <button type="button" data-ptype="json" class="ptype-btn px-3 py-1 rounded-lg text-slate-600 hover:text-slate-900 transition">Raw JSON</button>
+                        </div>
+                    </div>
+                    <button type="button" id="addParamBtn" class="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-700 bg-indigo-50 hover:bg-indigo-100 px-3 py-1.5 rounded-lg transition">
+                        <i data-lucide="plus" class="w-3.5 h-3.5"></i> Tambah Parameter
+                    </button>
+                </div>
+
+                <!-- Container Key-Value (untuk Query & Form-Data) -->
+                <div id="kvContainer" class="space-y-2">
+                    <!-- Diisi oleh JavaScript -->
+                </div>
+
+                <!-- Container Raw JSON -->
+                <div id="jsonBodyContainer" class="hidden">
+                    <textarea id="rawJsonInput" rows="5" class="w-full rounded-xl border border-slate-300 bg-slate-50 font-mono text-xs p-3 focus:border-indigo-500 focus:outline-none" placeholder='{"key": "value"}'></textarea>
+                </div>
+            </div>
+
+            <!-- Tombol Eksekusi -->
+            <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
+                <p class="text-xs text-slate-500">
+                    Tip: Jika membuka file dari <code class="bg-slate-100 px-1 py-0.5 rounded">file://</code> dan terkena CORS, gunakan ekstensi browser <em>Allow CORS</em> atau uji dengan endpoint yang mengizinkan CORS.
+                </p>
+                <button type="button" id="sendBtn" class="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm px-6 py-2.5 rounded-xl shadow-sm transition">
+                    <i data-lucide="play" class="w-4 h-4"></i> Eksekusi API
+                </button>
+            </div>
+        </section>
+
+        <!-- Info Meta Respons (HTTP Status, Waktu, Ukuran) -->
+        <div id="responseMeta" class="hidden flex flex-wrap items-center justify-between gap-3 bg-white border border-slate-200 rounded-2xl px-5 py-3 shadow-sm text-xs sm:text-sm">
+            <div class="flex flex-wrap items-center gap-4">
+                <span>Status: <strong id="metaStatus" class="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-700">-</strong></span>
+                <span>Waktu: <strong id="metaTime" class="text-slate-800">-</strong></span>
+                <span>Ukuran: <strong id="metaSize" class="text-slate-800">-</strong></span>
+                <span>Baris Array Terdeteksi: <strong id="metaRows" class="text-indigo-600">0</strong></span>
+            </div>
+            <div class="flex items-center gap-2">
+                <button type="button" id="exportExcelBtn" disabled class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-40 transition">
+                    <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> Excel (.xlsx)
+                </button>
+                <button type="button" id="copyJsonBtn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 text-slate-700 hover:bg-slate-200 transition">
+                    <i data-lucide="copy" class="w-3.5 h-3.5"></i> Salin JSON
+                </button>
+            </div>
+        </div>
+
+        <!-- Panel Output (Tab: JSON, DataTables, Chart.js) -->
+        <section class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+            <!-- Navigasi Tab -->
+            <div class="flex border-b border-slate-200 bg-slate-50/70 px-4 pt-2 gap-1 overflow-x-auto">
+                <button type="button" data-tab="json" class="tab-btn inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 border-indigo-600 text-indigo-600 whitespace-nowrap">
+                    <i data-lucide="braces" class="w-4 h-4"></i> Output JSON
+                </button>
+                <button type="button" data-tab="table" class="tab-btn inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap">
+                    <i data-lucide="table" class="w-4 h-4"></i> Tabel (DataTables)
+                </button>
+                <button type="button" data-tab="chart" class="tab-btn inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap">
+                    <i data-lucide="bar-chart-3" class="w-4 h-4"></i> Grafik (Chart.js)
+                </button>
+            </div>
+
+            <!-- Isi Tab 1: JSON -->
+            <div id="tab-json" class="tab-panel p-5">
+                <pre id="jsonOutput" class="bg-slate-900 text-emerald-400 font-mono text-xs sm:text-sm p-4 rounded-xl overflow-auto max-h-[500px] leading-relaxed">// Hasil respons JSON akan tampil di sini setelah Anda menekan "Eksekusi API".</pre>
+            </div>
+
+            <!-- Isi Tab 2: DataTables -->
+            <div id="tab-table" class="tab-panel hidden p-5 overflow-x-auto">
+                <div id="tableEmptyMsg" class="text-center py-10 text-slate-400 text-sm">
+                    Belum ada data array yang dapat ditampilkan dalam tabel.
+                </div>
+                <table id="resultDataTable" class="display w-full hidden"></table>
+            </div>
+
+            <!-- Isi Tab 3: Chart.js -->
+            <div id="tab-chart" class="tab-panel hidden p-5 space-y-4">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-slate-50 p-4 rounded-xl border border-slate-200">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Sumbu X (Label / Tanggal)</label>
+                        <select id="chartXSelect" placeholder="Pilih kolom sumbu X..."></select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Sumbu Y (Nilai Angka)</label>
+                        <select id="chartYSelect" placeholder="Pilih kolom sumbu Y..."></select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Jenis Grafik</label>
+                        <select id="chartTypeSelect" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none">
+                            <option value="line">Garis (Line Chart)</option>
+                            <option value="bar">Batang (Bar Chart)</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="relative w-full h-80 sm:h-96">
+                    <canvas id="apiChart"></canvas>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-white border-t border-slate-200 mt-8">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 text-center text-xs text-slate-500">
+            Web API Tester • Dibuat dengan HTML, Tailwind CSS, Tom Select, DataTables & Chart.js
+        </div>
+    </footer>
+
+    <!-- Modal Popup Rincian Object/Array (DataTables) -->
+    <div id="detailModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-4xl max-h-[85vh] flex flex-col overflow-hidden">
+            <div class="flex items-center justify-between px-5 py-4 border-b border-slate-200 bg-slate-50/70">
+                <div>
+                    <h3 id="modalTitle" class="text-base font-bold text-slate-900">Rincian Data</h3>
+                    <p class="text-xs text-slate-500">Detail isi object / array dalam format DataTables</p>
+                </div>
+                <button type="button" id="closeModalBtn" class="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <div class="p-5 overflow-auto flex-grow">
+                <table id="modalDataTable" class="display w-full"></table>
+            </div>
+            <div class="px-5 py-3 border-t border-slate-200 bg-slate-50/70 flex justify-end">
+                <button type="button" id="closeModalFooterBtn" class="px-4 py-2 rounded-xl text-sm font-medium bg-slate-800 text-white hover:bg-slate-900 transition">
+                    Tutup
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        lucide.createIcons();
+
+        // State Aplikasi
+        let currentParamType = 'query'; // 'query' | 'formdata' | 'json'
+        let rawResponseData = null;
+        let parsedArrayData = [];
+        let dataTableInstance = null;
+        let modalDataTableInstance = null;
+        let chartInstance = null;
+
+        // Inisialisasi Tom Select (Searchable Dropdown)
+        const presetTS = new TomSelect('#presetSelect', { create: false, sortField: { field: "text", direction: "asc" } });
+        const chartXTS = new TomSelect('#chartXSelect', { create: false });
+        const chartYTS = new TomSelect('#chartYSelect', { create: false });
+
+        // Elemen DOM
+        const methodSelect = document.getElementById('methodSelect');
+        const endpointUrl = document.getElementById('endpointUrl');
+        const kvContainer = document.getElementById('kvContainer');
+        const jsonBodyContainer = document.getElementById('jsonBodyContainer');
+        const rawJsonInput = document.getElementById('rawJsonInput');
+        const addParamBtn = document.getElementById('addParamBtn');
+        const sendBtn = document.getElementById('sendBtn');
+        const statusIndicator = document.getElementById('statusIndicator');
+        const jsonOutput = document.getElementById('jsonOutput');
+        const responseMeta = document.getElementById('responseMeta');
+        const exportExcelBtn = document.getElementById('exportExcelBtn');
+
+        /**
+         * Menampilkan notifikasi toast (pengganti alert)
+         */
+        function showToast(msg, type = 'info') {
+            const colors = {
+                info: 'bg-slate-800 text-white',
+                success: 'bg-emerald-600 text-white',
+                warning: 'bg-amber-600 text-white',
+                error: 'bg-red-600 text-white'
+            };
+            const el = document.createElement('div');
+            el.className = `${colors[type] || colors.info} px-4 py-3 rounded-xl shadow-lg text-sm transition-all duration-300`;
+            el.textContent = msg;
+            document.getElementById('toastContainer').appendChild(el);
+            setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, 3500);
+        }
+
+        /**
+         * Menambah baris input parameter key-value
+         */
+        function addParamRow(key = '', value = '') {
+            const row = document.createElement('div');
+            row.className = 'param-row flex items-center gap-2';
+            row.innerHTML = `
+                <input type="text" class="param-key w-1/3 rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm focus:border-indigo-500 focus:outline-none" placeholder="Key (mis: take)" value="${key}">
+                <input type="text" class="param-val flex-grow rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm focus:border-indigo-500 focus:outline-none" placeholder="Value (mis: 9999)" value="${value}">
+                <button type="button" class="remove-param-btn p-2 rounded-xl text-slate-400 hover:text-red-600 hover:bg-red-50 transition" title="Hapus">
+                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                </button>
+            `;
+            row.querySelector('.remove-param-btn').addEventListener('click', () => row.remove());
+            kvContainer.appendChild(row);
+            lucide.createIcons();
+        }
+
+        /**
+         * Mengubah tipe parameter (Query, Form-Data, atau Raw JSON)
+         */
+        function setParamType(type) {
+            currentParamType = type;
+            document.querySelectorAll('.ptype-btn').forEach(btn => {
+                if (btn.dataset.ptype === type) {
+                    btn.className = 'ptype-btn px-3 py-1 rounded-lg bg-white text-slate-900 shadow-sm transition';
+                } else {
+                    btn.className = 'ptype-btn px-3 py-1 rounded-lg text-slate-600 hover:text-slate-900 transition';
+                }
+            });
+            if (type === 'json') {
+                kvContainer.classList.add('hidden');
+                addParamBtn.classList.add('hidden');
+                jsonBodyContainer.classList.remove('hidden');
+            } else {
+                kvContainer.classList.remove('hidden');
+                addParamBtn.classList.remove('hidden');
+                jsonBodyContainer.classList.add('hidden');
+            }
+        }
+
+        document.querySelectorAll('.ptype-btn').forEach(btn => {
+            btn.addEventListener('click', () => setParamType(btn.dataset.ptype));
+        });
+
+        addParamBtn.addEventListener('click', () => addParamRow());
+
+        /**
+         * Mencari array data objek secara otomatis dari struktur JSON bersarang
+         */
+        function extractArrayFromJson(obj) {
+            if (Array.isArray(obj) && obj.length > 0 && typeof obj[0] === 'object') return obj;
+            if (obj && typeof obj === 'object') {
+                for (const key of ['data', 'items', 'results', 'result', 'rows']) {
+                    if (Array.isArray(obj[key]) && obj[key].length > 0) return obj[key];
+                }
+                for (const k in obj) {
+                    const found = extractArrayFromJson(obj[k]);
+                    if (found && found.length) return found;
+                }
+            }
+            return [];
+        }
+
+        /**
+         * Handler Preset Cepat (Tom Select)
+         */
+        presetTS.on('change', (val) => {
+            if (!val) return;
+            kvContainer.innerHTML = '';
+            if (val === 'sp2kp_variant') {
+                methodSelect.value = 'GET';
+                endpointUrl.value = 'https://api-sp2kp.kemendag.go.id/master/api/variant';
+                setParamType('query');
+                addParamRow('take', '9999');
+                addParamRow('tipe_komoditas_id', '1');
+                addParamRow('is_public', 'true');
+            } else if (val === 'sp2kp_daily') {
+                methodSelect.value = 'POST';
+                endpointUrl.value = 'https://api-sp2kp.kemendag.go.id/report/api/average-price/export-variant-daily-json';
+                setParamType('formdata');
+                const today = new Date().toISOString().split('T')[0];
+                const past = new Date(Date.now() - 14 * 86400000).toISOString().split('T')[0];
+                addParamRow('start_date', past);
+                addParamRow('end_date', today);
+                addParamRow('level', '3');
+                addParamRow('variant_id', '1');
+                addParamRow('kode_provinsi', '33');
+                addParamRow('kode_kab_kota', '3374');
+                addParamRow('skip_sat_sun', 'true');
+                addParamRow('tipe_komoditas', '1');
+            } else if (val === 'demo_users') {
+                methodSelect.value = 'GET';
+                endpointUrl.value = 'https://jsonplaceholder.typicode.com/posts';
+                setParamType('query');
+                addParamRow('userId', '1');
+            }
+            showToast('Preset endpoint berhasil dimuat.', 'info');
+        });
+
+        /**
+         * Navigasi Tab (JSON, Tabel, Grafik)
+         */
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const target = btn.dataset.tab;
+                document.querySelectorAll('.tab-btn').forEach(b => {
+                    b.className = 'tab-btn inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap';
+                });
+                btn.className = 'tab-btn inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 border-indigo-600 text-indigo-600 whitespace-nowrap';
+                document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+                document.getElementById(`tab-${target}`).classList.remove('hidden');
+                if (target === 'table' && dataTableInstance) {
+                    dataTableInstance.columns.adjust().draw();
+                } else if (target === 'chart') {
+                    drawChart();
+                }
+            });
+        });
+
+        /**
+         * Eksekusi Request API
+         */
+        sendBtn.addEventListener('click', async () => {
+            let url = endpointUrl.value.trim();
+            const method = methodSelect.value;
+            if (!url) {
+                showToast('Masukkan URL endpoint terlebih dahulu.', 'warning');
+                return;
+            }
+
+            const fetchOptions = { method };
+
+            // Kumpulkan parameter
+            if (currentParamType === 'query') {
+                const params = new URLSearchParams();
+                document.querySelectorAll('.param-row').forEach(row => {
+                    const k = row.querySelector('.param-key').value.trim();
+                    const v = row.querySelector('.param-val').value.trim();
+                    if (k) params.append(k, v);
+                });
+                const qs = params.toString();
+                if (qs) url += (url.includes('?') ? '&' : '?') + qs;
+            } else if (currentParamType === 'formdata' && method !== 'GET') {
+                const fd = new FormData();
+                document.querySelectorAll('.param-row').forEach(row => {
+                    const k = row.querySelector('.param-key').value.trim();
+                    const v = row.querySelector('.param-val').value.trim();
+                    if (k) fd.append(k, v);
+                });
+                fetchOptions.body = fd;
+            } else if (currentParamType === 'json' && method !== 'GET') {
+                fetchOptions.headers = { 'Content-Type': 'application/json' };
+                fetchOptions.body = rawJsonInput.value || '{}';
+            }
+
+            sendBtn.disabled = true;
+            sendBtn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Mengirim...`;
+            lucide.createIcons();
+            statusIndicator.textContent = 'Mengambil data...';
+            statusIndicator.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700 border border-indigo-200';
+
+            const startTime = performance.now();
+            try {
+                const res = await fetch(url, fetchOptions);
+                const duration = Math.round(performance.now() - startTime);
+                const text = await res.text();
+                const sizeKb = (new Blob([text]).size / 1024).toFixed(2);
+
+                let json;
+                try {
+                    json = JSON.parse(text);
+                } catch {
+                    json = { raw_response: text };
+                }
+
+                rawResponseData = json;
+                jsonOutput.textContent = JSON.stringify(json, null, 2);
+
+                parsedArrayData = extractArrayFromJson(json);
+                renderDataTable(parsedArrayData);
+                setupChartSelectors(parsedArrayData);
+
+                responseMeta.classList.remove('hidden');
+                const metaStatus = document.getElementById('metaStatus');
+                metaStatus.textContent = `${res.status} ${res.statusText || ''}`.trim();
+                metaStatus.className = res.ok
+                    ? 'px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-700'
+                    : 'px-2 py-0.5 rounded-md bg-red-100 text-red-700';
+                document.getElementById('metaTime').textContent = `${duration} ms`;
+                document.getElementById('metaSize').textContent = `${sizeKb} KB`;
+                document.getElementById('metaRows').textContent = parsedArrayData.length;
+                exportExcelBtn.disabled = parsedArrayData.length === 0;
+
+                statusIndicator.textContent = res.ok ? 'Berhasil' : `HTTP ${res.status}`;
+                statusIndicator.className = res.ok
+                    ? 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200'
+                    : 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-red-50 text-red-700 border border-red-200';
+                showToast(`Respons diterima (${res.status}) dalam ${duration} ms.`, res.ok ? 'success' : 'warning');
+            } catch (err) {
+                jsonOutput.textContent = `// Gagal mengakses endpoint:\n// ${err.message}\n// Kemungkinan penyebab: CORS diblokir browser, URL salah, atau server tidak merespons.`;
+                statusIndicator.textContent = 'Gagal / CORS';
+                statusIndicator.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-red-50 text-red-700 border border-red-200';
+                showToast(`Error: ${err.message}`, 'error');
+            } finally {
+                sendBtn.disabled = false;
+                sendBtn.innerHTML = `<i data-lucide="play" class="w-4 h-4"></i> Eksekusi API`;
+                lucide.createIcons();
+            }
+        });
+
+        /**
+         * Meratakan objek tidak lagi dilakukan secara paksa ke JSON string,
+         * agar object/array asli bisa dideteksi & dibuat menjadi link popup DataTables.
+         */
+        function flattenRow(row) {
+            return row;
+        }
+
+        /**
+         * Membuka Modal Popup Rincian Object/Array dalam bentuk DataTables
+         */
+        function openDetailModal(title, data) {
+            document.getElementById('modalTitle').textContent = `Rincian: ${title}`;
+            const modal = document.getElementById('detailModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+
+            const tableEl = $('#modalDataTable');
+            if (modalDataTableInstance) {
+                modalDataTableInstance.destroy();
+                tableEl.empty();
+            }
+
+            let rows = [];
+            let columns = [];
+
+            if (Array.isArray(data)) {
+                if (data.length > 0 && typeof data[0] === 'object' && data[0] !== null) {
+                    const keySet = new Set();
+                    data.forEach(item => {
+                        if (item && typeof item === 'object') Object.keys(item).forEach(k => keySet.add(k));
+                    });
+                    columns = Array.from(keySet).map(key => ({
+                        title: key,
+                        data: key,
+                        defaultContent: '-',
+                        render: function(val, type) {
+                            if (type === 'display' && val !== null && typeof val === 'object') {
+                                return `<span class="font-mono text-xs text-slate-600 break-all">${JSON.stringify(val)}</span>`;
+                            }
+                            return val ?? '-';
+                        }
+                    }));
+                    rows = data;
+                } else {
+                    columns = [{ title: 'No', data: 'no' }, { title: 'Nilai', data: 'val' }];
+                    rows = data.map((v, i) => ({ no: i + 1, val: v }));
+                }
+            } else if (data && typeof data === 'object') {
+                columns = [
+                    { title: 'Properti (Key)', data: 'key' },
+                    {
+                        title: 'Nilai (Value)',
+                        data: 'value',
+                        render: function(val, type) {
+                            if (type === 'display' && val !== null && typeof val === 'object') {
+                                return `<pre class="font-mono text-xs bg-slate-50 p-2 rounded border border-slate-200 whitespace-pre-wrap break-all">${JSON.stringify(val, null, 2)}</pre>`;
+                            }
+                            return val ?? '-';
+                        }
+                    }
+                ];
+                rows = Object.entries(data).map(([key, value]) => ({ key, value }));
+            }
+
+            modalDataTableInstance = tableEl.DataTable({
+                data: rows,
+                columns: columns,
+                pageLength: 10,
+                responsive: true,
+                language: {
+                    search: "Cari:",
+                    lengthMenu: "Tampilkan _MENU_ baris",
+                    info: "Menampilkan _START_ - _END_ dari _TOTAL_ data",
+                    paginate: { next: "Lanjut", previous: "Kembali" },
+                    zeroRecords: "Tidak ada data yang cocok"
+                }
+            });
+            lucide.createIcons();
+        }
+
+        function closeDetailModal() {
+            const modal = document.getElementById('detailModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        document.getElementById('closeModalBtn').addEventListener('click', closeDetailModal);
+        document.getElementById('closeModalFooterBtn').addEventListener('click', closeDetailModal);
+        document.getElementById('detailModal').addEventListener('click', (e) => {
+            if (e.target.id === 'detailModal') closeDetailModal();
+        });
+
+        /**
+         * Render Tabel menggunakan DataTables
+         */
+        function renderDataTable(rows) {
+            const tableEl = $('#resultDataTable');
+            const emptyMsg = document.getElementById('tableEmptyMsg');
+
+            if (dataTableInstance) {
+                dataTableInstance.destroy();
+                dataTableInstance = null;
+                tableEl.empty();
+            } else if ($.fn.DataTable.isDataTable(tableEl)) {
+                tableEl.DataTable().destroy();
+                tableEl.empty();
+            }
+
+            if (!rows || rows.length === 0) {
+                tableEl.addClass('hidden');
+                emptyMsg.classList.remove('hidden');
+                return;
+            }
+
+            emptyMsg.classList.add('hidden');
+            tableEl.removeClass('hidden');
+
+            const columns = Object.keys(rows[0]).map(key => ({
+                title: key,
+                data: key,
+                defaultContent: '-',
+                render: function(val, type, row, meta) {
+                    if (type === 'display' && val !== null && typeof val === 'object') {
+                        const isArr = Array.isArray(val);
+                        const label = isArr
+                            ? `Lihat Array (${val.length})`
+                            : (val.nama || val.name || `Lihat Object (${Object.keys(val).length})`);
+                        return `<button type="button" class="open-detail-btn inline-flex items-center gap-1 text-indigo-600 hover:text-indigo-800 hover:underline font-medium text-xs bg-indigo-50 px-2.5 py-1 rounded-lg border border-indigo-100 transition" data-row="${meta.row}" data-key="${key}">
+                            ${label}
+                        </button>`;
+                    }
+                    return val;
+                }
+            }));
+
+            dataTableInstance = tableEl.DataTable({
+                data: rows,
+                columns: columns,
+                pageLength: 10,
+                responsive: true,
+                language: {
+                    search: "Cari:",
+                    lengthMenu: "Tampilkan _MENU_ baris",
+                    info: "Menampilkan _START_ - _END_ dari _TOTAL_ data",
+                    paginate: { next: "Lanjut", previous: "Kembali" },
+                    zeroRecords: "Tidak ada data yang cocok"
+                }
+            });
+
+            // Event klik tombol link object/array untuk membuka popup DataTables
+            tableEl.off('click', '.open-detail-btn').on('click', '.open-detail-btn', function() {
+                const rowIdx = $(this).data('row');
+                const key = $(this).data('key');
+                const rowData = rows[rowIdx];
+                if (rowData && rowData[key] !== undefined) {
+                    openDetailModal(key, rowData[key]);
+                }
+            });
+        }
+
+        /**
+         * Mengisi dropdown sumbu X & Y pada Chart.js (Tom Select)
+         */
+        function setupChartSelectors(rows) {
+            chartXTS.clear(true);
+            chartXTS.clearOptions();
+            chartYTS.clear(true);
+            chartYTS.clearOptions();
+
+            if (!rows || rows.length === 0) {
+                if (chartInstance) chartInstance.destroy();
+                return;
+            }
+
+            const keys = Object.keys(rows[0]);
+            keys.forEach(k => {
+                chartXTS.addOption({ value: k, text: k });
+                chartYTS.addOption({ value: k, text: k });
+            });
+
+            // Pilih default cerdas untuk X (tanggal/nama) & Y (angka/harga)
+            const xDefault = keys.find(k => /tgl|tanggal|date|nama|name|id/i.test(k)) || keys[0];
+            const yDefault = keys.find(k => /harga|price|nilai|value|avg|rata|total|id/i.test(k) && k !== xDefault) || keys[1] || keys[0];
+
+            chartXTS.setValue(xDefault, true);
+            chartYTS.setValue(yDefault, true);
+            drawChart();
+        }
+
+        /**
+         * Menggambar Grafik Chart.js
+         */
+        function drawChart() {
+            if (!parsedArrayData.length) return;
+            const xKey = chartXTS.getValue();
+            const yKey = chartYTS.getValue();
+            const type = document.getElementById('chartTypeSelect').value;
+            if (!xKey || !yKey) return;
+
+            const labels = parsedArrayData.slice(0, 100).map(r => String(r[xKey] ?? ''));
+            const values = parsedArrayData.slice(0, 100).map(r => Number(r[yKey]) || 0);
+
+            const ctx = document.getElementById('apiChart').getContext('2d');
+            if (chartInstance) chartInstance.destroy();
+
+            chartInstance = new Chart(ctx, {
+                type: type,
+                data: {
+                    labels,
+                    datasets: [{
+                        label: `${yKey} berdasarkan ${xKey}`,
+                        data: values,
+                        borderColor: '#4f46e5',
+                        backgroundColor: type === 'bar' ? 'rgba(79, 70, 229, 0.7)' : 'rgba(79, 70, 229, 0.12)',
+                        borderWidth: 2,
+                        tension: 0.25,
+                        fill: type === 'line',
+                        borderRadius: 6
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { position: 'top' }
+                    },
+                    scales: {
+                        y: { beginAtZero: false }
+                    }
+                }
+            });
+        }
+
+        chartXTS.on('change', drawChart);
+        chartYTS.on('change', drawChart);
+        document.getElementById('chartTypeSelect').addEventListener('change', drawChart);
+
+        /**
+         * Salin JSON ke Clipboard (menggunakan execCommand untuk kompatibilitas iFrame/file://)
+         */
+        document.getElementById('copyJsonBtn').addEventListener('click', () => {
+            const textarea = document.createElement('textarea');
+            textarea.value = jsonOutput.textContent;
+            document.body.appendChild(textarea);
+            textarea.select();
+            document.execCommand('copy');
+            document.body.removeChild(textarea);
+            showToast('Output JSON disalin ke clipboard.', 'success');
+        });
+
+        /**
+         * Ekspor Tabel ke Excel (.xlsx)
+         */
+        exportExcelBtn.addEventListener('click', () => {
+            if (!parsedArrayData.length) return;
+            const ws = XLSX.utils.json_to_sheet(parsedArrayData);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'API_Result');
+            XLSX.writeFile(wb, `API_Result_${Date.now()}.xlsx`);
+            showToast('File Excel (.xlsx) berhasil diunduh.', 'success');
+        });
+
+        // Muat default parameter awal (SP2KP Master Varian)
+        addParamRow('take', '9999');
+        addParamRow('tipe_komoditas_id', '1');
+        addParamRow('is_public', 'true');
+    </script>
+</body>
+</html>
