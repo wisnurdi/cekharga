@@ -69,12 +69,12 @@
                 <div class="lg:col-span-5 space-y-4">
                     <div>
                         <label for="variantSelect" class="block text-sm font-semibold text-slate-700 mb-1.5">
-                            1. Pilih Komoditas / Varian
+                            1. Pilih Komoditas
                         </label>
                         <select id="variantSelect" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20">
-                            <option value="">Memuat daftar varian dari API...</option>
+                            <option value="">Memuat daftar komoditas dari API...</option>
                         </select>
-                        <p id="variantInfo" class="text-xs text-slate-500 mt-1">Mengambil data dari master varian SP2KP.</p>
+                        <p id="variantInfo" class="text-xs text-slate-500 mt-1">Mengambil data komoditas dari API SP2KP.</p>
                     </div>
 
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -211,43 +211,65 @@
         </div>
     </footer>
 
+    <!-- Modal Popup Detail Level 3 (Harga Tiap Pasar) -->
+    <div id="marketModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden">
+            <div class="flex items-center justify-between px-5 py-4 border-b border-slate-200 bg-slate-50/70">
+                <div>
+                    <h3 id="marketModalTitle" class="text-base sm:text-lg font-bold text-slate-900">Detail Harga Tiap Pasar (Level 3)</h3>
+                    <p id="marketModalSubtitle" class="text-xs text-slate-500">Memuat data series harga pasar...</p>
+                </div>
+                <button type="button" id="closeMarketModalBtn" class="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <div id="marketModalBody" class="p-5 overflow-auto flex-grow space-y-5">
+                <div class="flex items-center justify-center py-12 text-slate-500 gap-2">
+                    <i data-lucide="loader-2" class="w-5 h-5 animate-spin text-blue-600"></i>
+                    <span class="text-sm">Mengambil data level 3 dari API SP2KP...</span>
+                </div>
+            </div>
+            <div class="px-5 py-3 border-t border-slate-200 bg-slate-50/70 flex justify-end">
+                <button type="button" id="closeMarketModalFooterBtn" class="px-4 py-2 rounded-xl text-sm font-medium bg-slate-800 text-white hover:bg-slate-900 transition">
+                    Tutup
+                </button>
+            </div>
+        </div>
+    </div>
+
     <script>
         // Inisialisasi ikon Lucide
         lucide.createIcons();
 
-        /**
-         * KONFIGURASI WILAYAH DEFAULT
-         * Pengembang dapat menyesuaikan kode_provinsi & kode_kab_kota sesuai daerah masing-masing.
-         */
-        let availableRegions = [
-            { id: '3374', name: 'Kota Semarang', kode_provinsi: '33', kode_kab_kota: '3374', color: '#2563eb', selected: true },
-            { id: '3171', name: 'Jakarta Pusat', kode_provinsi: '31', kode_kab_kota: '3171', color: '#10b981', selected: true },
-            { id: '3578', name: 'Kota Surabaya', kode_provinsi: '35', kode_kab_kota: '3578', color: '#f59e0b', selected: false },
-            { id: '3471', name: 'Kota Yogyakarta', kode_provinsi: '34', kode_kab_kota: '3471', color: '#8b5cf6', selected: false },
-            { id: '3273', name: 'Kota Bandung', kode_provinsi: '32', kode_kab_kota: '3273', color: '#ec4899', selected: false }
+        // Konfigurasi Wilayah Bawaan (Silakan ubah kode_provinsi & kode_kab_kota sesuai daerah Anda)
+        const paletteColors = ['#2563eb', '#16a34a', '#dc2626', '#9333ea', '#ea580c', '#0891b2', '#be185d'];
+        const availableRegions = [
+            { name: 'Kota Semarang', kode_provinsi: '33', kode_kab_kota: '3374', selected: true, color: paletteColors[0] },
+            { name: 'Kota Surakarta (Solo)', kode_provinsi: '33', kode_kab_kota: '3372', selected: true, color: paletteColors[1] },
+            { name: 'Kota Jakarta Pusat', kode_provinsi: '31', kode_kab_kota: '3173', selected: false, color: paletteColors[2] },
+            { name: 'Kota Surabaya', kode_provinsi: '35', kode_kab_kota: '3578', selected: false, color: paletteColors[3] },
+            { name: 'Kota Bandung', kode_provinsi: '32', kode_kab_kota: '3273', selected: false, color: paletteColors[4] }
         ];
 
-        // Palet warna otomatis jika pengguna menambah wilayah kustom
-        const colorPalette = ['#06b6d4', '#ef4444', '#84cc16', '#f97316', '#6366f1', '#14b8a6'];
-
-        // Master varian fallback (digunakan jika API Master Varian terkena blokir CORS)
+        // Data Master Varian fallback (jika API gagal/CORS)
         const fallbackVariants = [
             { sp2kp_variant_id: '1', nama: 'Beras Medium', satuan: 'kg', komoditas: 'Beras' },
             { sp2kp_variant_id: '2', nama: 'Beras Premium', satuan: 'kg', komoditas: 'Beras' },
-            { sp2kp_variant_id: '3', nama: 'Minyak Goreng Kemasan Sederhana', satuan: 'liter', komoditas: 'Minyak Goreng' },
-            { sp2kp_variant_id: '4', nama: 'Daging Ayam Ras', satuan: 'kg', komoditas: 'Daging Ayam' },
-            { sp2kp_variant_id: '5', nama: 'Telur Ayam Ras', satuan: 'kg', komoditas: 'Telur Ayam' },
-            { sp2kp_variant_id: '6', nama: 'Cabai Rawit Merah', satuan: 'kg', komoditas: 'Cabai' },
-            { sp2kp_variant_id: '7', nama: 'Bawang Merah', satuan: 'kg', komoditas: 'Bawang Merah' },
-            { sp2kp_variant_id: '8', nama: 'Gula Pasir Curah', satuan: 'kg', komoditas: 'Gula Pasir' }
+            { sp2kp_variant_id: '3', nama: 'Minyak Goreng Curah', satuan: 'liter', komoditas: 'Minyak Goreng' },
+            { sp2kp_variant_id: '4', nama: 'Gula Pasir Curah', satuan: 'kg', komoditas: 'Gula' },
+            { sp2kp_variant_id: '5', nama: 'Telur Ayam Ras', satuan: 'kg', komoditas: 'Telur' },
+            { sp2kp_variant_id: '6', nama: 'Daging Ayam Ras', satuan: 'kg', komoditas: 'Daging Ayam' },
+            { sp2kp_variant_id: '7', nama: 'Cabai Merah Keriting', satuan: 'kg', komoditas: 'Cabai' },
+            { sp2kp_variant_id: '8', nama: 'Bawang Merah', satuan: 'kg', komoditas: 'Bawang' }
         ];
 
-        // State aplikasi
+        // State Aplikasi
         let variantsData = [];
         let chartInstance = null;
-        let lastComparisonData = null; // Menyimpan hasil olahan terakhir untuk ekspor
+        let marketChartInstance = null;
+        let lastComparisonData = null;
 
-        // Elemen DOM
+        // Referensi Elemen DOM
         const variantSelect = document.getElementById('variantSelect');
         const variantInfo = document.getElementById('variantInfo');
         const startDateInput = document.getElementById('startDate');
@@ -255,41 +277,55 @@
         const skipWeekendCheck = document.getElementById('skipWeekend');
         const useSimulationCheck = document.getElementById('useSimulation');
         const regionListEl = document.getElementById('regionList');
+        const customRegName = document.getElementById('customRegName');
+        const customProvCode = document.getElementById('customProvCode');
+        const customCityCode = document.getElementById('customCityCode');
+        const addRegionBtn = document.getElementById('addRegionBtn');
         const fetchBtn = document.getElementById('fetchBtn');
         const exportExcelBtn = document.getElementById('exportExcelBtn');
         const exportCsvBtn = document.getElementById('exportCsvBtn');
-        const statusBadge = document.getElementById('statusBadge');
         const corsBanner = document.getElementById('corsBanner');
+        const statusBadge = document.getElementById('statusBadge');
         const summaryCardsEl = document.getElementById('summaryCards');
+        const chartSubtitle = document.getElementById('chartSubtitle');
+        const unitBadge = document.getElementById('unitBadge');
         const tableHead = document.getElementById('tableHead');
         const tableBody = document.getElementById('tableBody');
         const rowCountBadge = document.getElementById('rowCountBadge');
-        const chartSubtitle = document.getElementById('chartSubtitle');
-        const unitBadge = document.getElementById('unitBadge');
 
         /**
          * Menampilkan notifikasi toast (pengganti alert)
          */
-        function showToast(message, type = 'info') {
-            const container = document.getElementById('toastContainer');
-            const toast = document.createElement('div');
+        function showToast(msg, type = 'info') {
             const colors = {
                 info: 'bg-slate-800 text-white',
                 success: 'bg-emerald-600 text-white',
                 warning: 'bg-amber-600 text-white',
                 error: 'bg-red-600 text-white'
             };
-            toast.className = `${colors[type] || colors.info} px-4 py-3 rounded-xl shadow-lg text-sm flex items-center justify-between gap-3 transition-all duration-300`;
-            toast.innerHTML = `<span>${message}</span>`;
-            container.appendChild(toast);
-            setTimeout(() => {
-                toast.style.opacity = '0';
-                setTimeout(() => toast.remove(), 300);
-            }, 4000);
+            const el = document.createElement('div');
+            el.className = `${colors[type] || colors.info} px-4 py-3 rounded-xl shadow-lg text-sm transition-all duration-300`;
+            el.textContent = msg;
+            document.getElementById('toastContainer').appendChild(el);
+            setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, 3500);
         }
 
         /**
-         * Format angka menjadi Rupiah
+         * Mengubah status badge di header
+         */
+        function setStatus(text, type = 'ready') {
+            const styles = {
+                ready: { bg: 'bg-emerald-50 text-emerald-700 border-emerald-200', dot: 'bg-emerald-500' },
+                loading: { bg: 'bg-blue-50 text-blue-700 border-blue-200', dot: 'bg-blue-500 animate-pulse' },
+                warning: { bg: 'bg-amber-50 text-amber-700 border-amber-200', dot: 'bg-amber-500' }
+            };
+            const st = styles[type] || styles.ready;
+            statusBadge.className = `inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${st.bg}`;
+            statusBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${st.dot}"></span>${text}`;
+        }
+
+        /**
+         * Format angka ke Rupiah
          */
         function formatRupiah(num) {
             if (num === null || num === undefined || isNaN(num)) return '-';
@@ -297,97 +333,75 @@
         }
 
         /**
-         * Mengatur rentang tanggal default (14 hari terakhir)
+         * Inisialisasi tanggal default (14 hari terakhir)
          */
         function initDates() {
-            const end = new Date();
-            const start = new Date();
-            start.setDate(end.getDate() - 14);
-            endDateInput.value = end.toISOString().split('T')[0];
-            startDateInput.value = start.toISOString().split('T')[0];
+            const today = new Date();
+            const past = new Date();
+            past.setDate(today.getDate() - 14);
+            endDateInput.value = today.toISOString().split('T')[0];
+            startDateInput.value = past.toISOString().split('T')[0];
         }
 
         /**
-         * Mengubah status badge di header
-         */
-        function setStatus(text, style = 'ready') {
-            const styles = {
-                ready: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-                loading: 'bg-blue-50 text-blue-700 border-blue-200',
-                warning: 'bg-amber-50 text-amber-700 border-amber-200',
-                error: 'bg-red-50 text-red-700 border-red-200'
-            };
-            const dotColors = {
-                ready: 'bg-emerald-500',
-                loading: 'bg-blue-500 animate-pulse',
-                warning: 'bg-amber-500',
-                error: 'bg-red-500'
-            };
-            statusBadge.className = `inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${styles[style]}`;
-            statusBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${dotColors[style]}"></span> ${text}`;
-        }
-
-        /**
-         * Render chip pilihan wilayah
+         * Render daftar tombol wilayah yang bisa dipilih / dibatalkan
          */
         function renderRegions() {
             regionListEl.innerHTML = '';
-            availableRegions.forEach((reg) => {
+            availableRegions.forEach((reg, idx) => {
                 const btn = document.createElement('button');
                 btn.type = 'button';
-                const activeClasses = reg.selected
-                    ? 'bg-white border-2 text-slate-900 shadow-sm'
-                    : 'bg-slate-100 border border-slate-200 text-slate-500 hover:bg-slate-200/70';
+                btn.className = reg.selected
+                    ? 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-white shadow-sm transition'
+                    : 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-100 text-slate-600 border border-slate-200 hover:bg-slate-200 transition';
+                if (reg.selected) btn.style.backgroundColor = reg.color;
 
-                btn.className = `inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-medium transition ${activeClasses}`;
-                if (reg.selected) {
-                    btn.style.borderColor = reg.color;
-                }
-
-                btn.innerHTML = `
-                    <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color: ${reg.selected ? reg.color : '#94a3b8'}"></span>
-                    <span>${reg.name}</span>
-                    <span class="text-[10px] opacity-60">(${reg.kode_provinsi}/${reg.kode_kab_kota})</span>
-                `;
-
+                btn.innerHTML = `<span class="w-2 h-2 rounded-full" style="background-color: ${reg.selected ? '#ffffff' : reg.color}"></span>${reg.name}`;
                 btn.addEventListener('click', () => {
-                    reg.selected = !reg.selected;
+                    availableRegions[idx].selected = !availableRegions[idx].selected;
                     renderRegions();
                 });
-
                 regionListEl.appendChild(btn);
             });
         }
 
-        /**
-         * Tambah wilayah kustom dari form
-         */
-        document.getElementById('addRegionBtn').addEventListener('click', () => {
-            const name = document.getElementById('customRegName').value.trim();
-            const prov = document.getElementById('customProvCode').value.trim();
-            const city = document.getElementById('customCityCode').value.trim();
+        // Tambah Wilayah Kustom
+        addRegionBtn.addEventListener('click', () => {
+            const name = customRegName.value.trim();
+            const prov = customProvCode.value.trim();
+            const city = customCityCode.value.trim();
 
             if (!name || !prov || !city) {
-                showToast('Mohon lengkapi Nama Wilayah, Kode Provinsi, dan Kode Kab/Kota.', 'warning');
+                showToast('Lengkapi Nama Wilayah, Kode Prov, dan Kode Kab/Kota.', 'warning');
                 return;
             }
 
-            const newColor = colorPalette[availableRegions.length % colorPalette.length];
-            availableRegions.push({
-                id: `${prov}-${city}-${Date.now()}`,
-                name,
-                kode_provinsi: prov,
-                kode_kab_kota: city,
-                color: newColor,
-                selected: true
-            });
-
-            document.getElementById('customRegName').value = '';
-            document.getElementById('customProvCode').value = '';
-            document.getElementById('customCityCode').value = '';
+            const color = paletteColors[availableRegions.length % paletteColors.length];
+            availableRegions.push({ name, kode_provinsi: prov, kode_kab_kota: city, selected: true, color });
+            customRegName.value = '';
+            customProvCode.value = '';
+            customCityCode.value = '';
             renderRegions();
-            showToast(`Wilayah "${name}" ditambahkan dan dipilih.`, 'success');
+            showToast(`Wilayah "${name}" ditambahkan & dipilih.`, 'success');
         });
+
+        /**
+         * Mencari array data objek secara otomatis dari struktur JSON bersarang
+         * (Sama seperti di api-tester.html agar tahan terhadap perbedaan struktur respons API)
+         */
+        function extractArrayFromJson(obj) {
+            if (Array.isArray(obj) && obj.length > 0 && typeof obj[0] === 'object') return obj;
+            if (obj && typeof obj === 'object') {
+                for (const key of ['data', 'items', 'results', 'result', 'rows']) {
+                    if (Array.isArray(obj[key]) && obj[key].length > 0) return obj[key];
+                }
+                for (const k in obj) {
+                    const found = extractArrayFromJson(obj[k]);
+                    if (found && found.length) return found;
+                }
+            }
+            return [];
+        }
 
         /**
          * GET — Master Varian dari API SP2KP
@@ -403,25 +417,36 @@
                 if (!res.ok) throw new Error(`HTTP ${res.status}`);
                 const json = await res.json();
 
-                // Menyesuaikan dengan kemungkinan pembungkus properti JSON dari API
-                const list = Array.isArray(json) ? json : (json.data || json.items || json.results || []);
-                if (!list.length) throw new Error('Data master varian kosong');
+                // Menggunakan ekstraksi otomatis agar tahan struktur JSON bersarang
+                const list = extractArrayFromJson(json);
+                if (!list.length) throw new Error('Data master varian kosong atau struktur JSON tidak dikenali');
 
-                variantsData = list.map(item => ({
-                    sp2kp_variant_id: item.sp2kp_variant_id || item.id,
-                    nama: item.nama || item.name,
-                    satuan: item.satuan || 'kg',
-                    komoditas: item.komoditas?.nama || item.komoditas || ''
-                }));
+                variantsData = list.map(item => {
+                    const satuanText = (typeof item.satuan === 'object' && item.satuan !== null)
+                        ? (item.satuan.nama || item.satuan.name || item.satuan.satuan || 'kg')
+                        : (item.satuan || item.unit || 'kg');
+                    const komoditasNama = (typeof item.komoditas === 'object' && item.komoditas !== null)
+                        ? (item.komoditas.nama || item.komoditas.name || '')
+                        : (item.komoditas || '');
+                    const varianNama = item.nama || item.name || item.nama_varian || '';
+                    return {
+                        // Gunakan komoditas_id sebagai variant_id untuk endpoint harga harian
+                        sp2kp_variant_id: item.komoditas_id ?? item.sp2kp_variant_id ?? item.variant_id ?? item.id,
+                        nama: komoditasNama || varianNama || 'Tanpa Nama',
+                        satuan: satuanText,
+                        komoditas: komoditasNama
+                    };
+                });
 
                 populateVariantSelect(variantsData);
                 variantInfo.textContent = `Berhasil memuat ${variantsData.length} varian langsung dari API SP2KP.`;
+                corsBanner.classList.add('hidden');
                 setStatus('Terhubung ke API', 'ready');
             } catch (err) {
                 console.warn('Gagal mengambil Master Varian:', err);
                 variantsData = fallbackVariants;
                 populateVariantSelect(variantsData);
-                variantInfo.textContent = `Menggunakan ${variantsData.length} varian simulasi (CORS / Offline).`;
+                variantInfo.textContent = `Gagal (${err.message}) — memakai ${variantsData.length} varian simulasi.`;
                 corsBanner.classList.remove('hidden');
                 setStatus('Mode Simulasi', 'warning');
             }
@@ -490,7 +515,8 @@
             const formData = new FormData();
             formData.append('start_date', startDate);
             formData.append('end_date', endDate);
-            formData.append('level', '3');
+            // level=2 untuk tingkat Kabupaten/Kota (level=3 sampai tingkat pasar)
+            formData.append('level', '2');
             formData.append('variant_id', variantId);
             formData.append('kode_provinsi', region.kode_provinsi);
             formData.append('kode_kab_kota', region.kode_kab_kota);
@@ -505,12 +531,30 @@
             if (!response.ok) throw new Error(`HTTP ${response.status} pada ${region.name}`);
             const json = await response.json();
 
-            // Normalisasi format tanggal & harga dari respons SP2KP
-            const rows = Array.isArray(json) ? json : (json.data || json.result || []);
-            return rows.map(row => ({
-                date: row.tanggal || row.date || row.tgl,
-                price: Number(row.harga || row.average_price || row.price || row.nilai) || null
-            })).filter(r => r.date);
+            // Ambil array dari kolom daftarHarga (baik di root maupun di dalam data)
+            let rows = [];
+            if (Array.isArray(json.daftarHarga)) {
+                rows = json.daftarHarga;
+            } else if (json.data && Array.isArray(json.data.daftarHarga)) {
+                rows = json.data.daftarHarga;
+            } else {
+                const container = extractArrayFromJson(json);
+                if (container.length && Array.isArray(container[0].daftarHarga)) {
+                    rows = container[0].daftarHarga;
+                } else {
+                    rows = container;
+                }
+            }
+
+            return rows.map(row => {
+                // Cari key tanggal & harga secara fleksibel
+                const dateVal = row.tanggal || row.date || row.tgl || row.periode || row.waktu;
+                const priceVal = row.harga ?? row.average_price ?? row.price ?? row.nilai ?? row.avg_price ?? row.rata_rata;
+                return {
+                    date: dateVal ? String(dateVal).split('T')[0] : null,
+                    price: priceVal !== undefined && priceVal !== null ? Number(priceVal) : null
+                };
+            }).filter(r => r.date);
         }
 
         /**
@@ -614,21 +658,212 @@
                 card.className = 'bg-white rounded-2xl p-4 border border-slate-200 shadow-sm flex flex-col justify-between';
                 card.style.borderTop = `4px solid ${region.color}`;
                 card.innerHTML = `
-                    <div class="flex items-center justify-between mb-2">
-                        <span class="text-sm font-bold text-slate-800 truncate">${region.name}</span>
-                        <span class="text-[11px] font-medium px-2 py-0.5 rounded bg-slate-100 text-slate-500">Kode ${region.kode_kab_kota}</span>
+                    <div>
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-sm font-bold text-slate-800 truncate">${region.name}</span>
+                            <span class="text-[11px] font-medium px-2 py-0.5 rounded bg-slate-100 text-slate-500">Kode ${region.kode_kab_kota}</span>
+                        </div>
+                        <div class="text-xl font-bold text-slate-900">${formatRupiah(Math.round(avg))}</div>
+                        <div class="text-xs text-slate-500 mt-1">Rata-rata / ${data.unit}</div>
+                        <div class="flex items-center justify-between text-[11px] text-slate-500 border-t border-slate-100 mt-3 pt-2">
+                            <span>Min: <strong class="text-emerald-600">${formatRupiah(min)}</strong></span>
+                            <span>Max: <strong class="text-red-600">${formatRupiah(max)}</strong></span>
+                        </div>
+                        <div class="text-[11px] text-slate-500 mt-1">Terakhir: <strong class="text-slate-700">${formatRupiah(latest)}</strong></div>
                     </div>
-                    <div class="text-xl font-bold text-slate-900">${formatRupiah(Math.round(avg))}</div>
-                    <div class="text-xs text-slate-500 mt-1">Rata-rata / ${data.unit}</div>
-                    <div class="flex items-center justify-between text-[11px] text-slate-500 border-t border-slate-100 mt-3 pt-2">
-                        <span>Min: <strong class="text-emerald-600">${formatRupiah(min)}</strong></span>
-                        <span>Max: <strong class="text-red-600">${formatRupiah(max)}</strong></span>
-                    </div>
-                    <div class="text-[11px] text-slate-500 mt-1">Terakhir: <strong class="text-slate-700">${formatRupiah(latest)}</strong></div>
+                    <button type="button" class="open-market-btn mt-3 w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-blue-600 bg-blue-50 hover:bg-blue-100 border border-blue-100 transition">
+                        <i data-lucide="store" class="w-3.5 h-3.5"></i> Detail Pasar (Level 3)
+                    </button>
                 `;
+                card.querySelector('.open-market-btn').addEventListener('click', () => {
+                    openMarketDetailModal(region, data);
+                });
                 summaryCardsEl.appendChild(card);
             });
+            lucide.createIcons();
         }
+
+        /**
+         * Membuka Popup Modal & mengambil data Level 3 (tiap pasar) untuk Kab/Kota tertentu
+         */
+        async function openMarketDetailModal(region, compData) {
+            const modal = document.getElementById('marketModal');
+            const titleEl = document.getElementById('marketModalTitle');
+            const subtitleEl = document.getElementById('marketModalSubtitle');
+            const bodyEl = document.getElementById('marketModalBody');
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            titleEl.textContent = `Detail Harga Pasar — ${region.name}`;
+            subtitleEl.textContent = `${compData.variantName} • Periode ${compData.startDate} s/d ${compData.endDate} (Level 3)`;
+            bodyEl.innerHTML = `
+                <div class="flex items-center justify-center py-12 text-slate-500 gap-2">
+                    <i data-lucide="loader-2" class="w-5 h-5 animate-spin text-blue-600"></i>
+                    <span class="text-sm">Mengambil data level 3 dari API SP2KP...</span>
+                </div>
+            `;
+            lucide.createIcons();
+
+            const variantId = variantSelect.value;
+            const skipSatSun = skipWeekendCheck.checked;
+            let markets = [];
+            let isSimulated = false;
+
+            try {
+                if (useSimulationCheck.checked) throw new Error('Mode simulasi aktif');
+
+                const url = 'https://api-sp2kp.kemendag.go.id/report/api/average-price/export-variant-daily-json';
+                const formData = new FormData();
+                formData.append('start_date', compData.startDate);
+                formData.append('end_date', compData.endDate);
+                formData.append('level', '3');
+                formData.append('variant_id', variantId);
+                formData.append('kode_provinsi', region.kode_provinsi);
+                formData.append('kode_kab_kota', region.kode_kab_kota);
+                formData.append('skip_sat_sun', skipSatSun ? 'true' : 'false');
+                formData.append('tipe_komoditas', '1');
+
+                const res = await fetch(url, { method: 'POST', body: formData });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const json = await res.json();
+
+                // Ekstrak array pasar dari respons level 3
+                let rawList = [];
+                if (Array.isArray(json.daftarHarga)) {
+                    rawList = json.daftarHarga;
+                } else if (json.data && Array.isArray(json.data.daftarHarga)) {
+                    rawList = json.data.daftarHarga;
+                } else {
+                    rawList = extractArrayFromJson(json);
+                }
+
+                // Kelompokkan berdasarkan nama pasar jika baris datar, atau baca struktur bertingkat
+                const marketMap = new Map();
+                rawList.forEach(item => {
+                    const marketName = item.wilayah || item.nama_pasar || item.pasar || item.nama || item.name || item.lokasi || `Pasar ${item.kode || ''}`.trim();
+                    if (Array.isArray(item.daftarHarga)) {
+                        const pts = item.daftarHarga.map(d => ({
+                            date: (d.tanggal || d.date || d.tgl || '').toString().split('T')[0],
+                            price: d.harga ?? d.average_price ?? d.price ?? d.nilai ?? null
+                        })).filter(p => p.date);
+                        if (pts.length) marketMap.set(marketName, pts);
+                    } else {
+                        const dVal = (item.tanggal || item.date || item.tgl || '').toString().split('T')[0];
+                        const pVal = item.harga ?? item.average_price ?? item.price ?? item.nilai ?? null;
+                        if (dVal) {
+                            if (!marketMap.has(marketName)) marketMap.set(marketName, []);
+                            marketMap.get(marketName).push({ date: dVal, price: pVal !== null ? Number(pVal) : null });
+                        }
+                    }
+                });
+
+                markets = Array.from(marketMap.entries()).map(([name, dataPoints], idx) => ({
+                    name,
+                    dataPoints,
+                    color: paletteColors[idx % paletteColors.length]
+                }));
+
+                if (!markets.length) throw new Error('Data level 3 pasar kosong');
+            } catch (err) {
+                console.warn('Gagal fetch level 3 pasar, beralih ke simulasi:', err);
+                isSimulated = true;
+                const mockMarketNames = ['Pasar Johar / Sentral', 'Pasar Peterongan', 'Pasar Karangayu'];
+                markets = mockMarketNames.map((mName, idx) => ({
+                    name: mName,
+                    dataPoints: generateMockDailyPrices(compData.dates, compData.variantName, idx + 1),
+                    color: paletteColors[idx % paletteColors.length]
+                }));
+            }
+
+            // Gabungkan tanggal unik untuk sumbu X
+            const dateSet = new Set(compData.dates);
+            markets.forEach(m => m.dataPoints.forEach(p => dateSet.add(p.date)));
+            const sortedDates = Array.from(dateSet).sort();
+
+            bodyEl.innerHTML = `
+                ${isSimulated ? `<div class="bg-amber-50 border border-amber-200 text-amber-800 text-xs rounded-xl px-3.5 py-2.5">Menampilkan data simulasi pasar karena akses API level 3 gagal atau diblokir CORS.</div>` : ''}
+                <div class="relative w-full h-64 sm:h-72 bg-white rounded-xl border border-slate-200 p-3">
+                    <canvas id="marketPriceChart"></canvas>
+                </div>
+                <div class="overflow-x-auto border border-slate-200 rounded-xl">
+                    <table class="w-full text-left border-collapse text-xs sm:text-sm">
+                        <thead class="bg-slate-50 text-slate-600 uppercase tracking-wider border-b border-slate-200">
+                            <tr>
+                                <th class="py-2.5 px-3 font-semibold whitespace-nowrap">Tanggal</th>
+                                ${markets.map(m => `<th class="py-2.5 px-3 font-semibold whitespace-nowrap text-right">${m.name}</th>`).join('')}
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100 text-slate-700">
+                            ${sortedDates.map(date => `
+                                <tr class="hover:bg-slate-50">
+                                    <td class="py-2 px-3 font-medium whitespace-nowrap">${date}</td>
+                                    ${markets.map(m => {
+                                        const found = m.dataPoints.find(p => p.date === date);
+                                        return `<td class="py-2 px-3 text-right whitespace-nowrap tabular-nums">${found ? formatRupiah(found.price) : '-'}</td>`;
+                                    }).join('')}
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                </div>
+            `;
+
+            const mCtx = document.getElementById('marketPriceChart').getContext('2d');
+            if (marketChartInstance) marketChartInstance.destroy();
+
+            marketChartInstance = new Chart(mCtx, {
+                type: 'line',
+                data: {
+                    labels: sortedDates,
+                    datasets: markets.map(m => {
+                        const mapByDate = new Map(m.dataPoints.map(p => [p.date, p.price]));
+                        return {
+                            label: m.name,
+                            data: sortedDates.map(d => mapByDate.get(d) ?? null),
+                            borderColor: m.color,
+                            backgroundColor: m.color + '20',
+                            borderWidth: 2,
+                            tension: 0.25,
+                            pointRadius: 3,
+                            spanGaps: true
+                        };
+                    })
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: {
+                        legend: { position: 'top', labels: { usePointStyle: true, font: { family: 'Inter', size: 11 } } },
+                        tooltip: {
+                            callbacks: {
+                                label: ctx => `${ctx.dataset.label}: ${formatRupiah(ctx.parsed.y)} / ${compData.unit}`
+                            }
+                        }
+                    },
+                    scales: {
+                        x: { grid: { display: false }, ticks: { font: { family: 'Inter', size: 10 } } },
+                        y: {
+                            beginAtZero: false,
+                            grid: { color: '#f1f5f9' },
+                            ticks: { font: { family: 'Inter', size: 10 }, callback: v => 'Rp ' + v.toLocaleString('id-ID') }
+                        }
+                    }
+                }
+            });
+        }
+
+        function closeMarketModal() {
+            const modal = document.getElementById('marketModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        document.getElementById('closeMarketModalBtn').addEventListener('click', closeMarketModal);
+        document.getElementById('closeMarketModalFooterBtn').addEventListener('click', closeMarketModal);
+        document.getElementById('marketModal').addEventListener('click', (e) => {
+            if (e.target.id === 'marketModal') closeMarketModal();
+        });
 
         /**
          * Render grafik garis perbandingan dengan Chart.js
