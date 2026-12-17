@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard Pemantauan Harga SP2KP - Kemendag RI</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Chart.js untuk Visualisasi -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- SheetJS (xlsx) untuk Ekspor Excel -->
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        /* Custom Scrollbar untuk tabel & daftar wilayah */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+    <!-- Navbar -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="bg-blue-600 text-white p-2 rounded-xl shadow-sm">
+                    <i data-lucide="trending-up" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h1 class="font-bold text-base sm:text-lg text-slate-900 leading-tight">SP2KP Kemendag RI</h1>
+                    <p class="text-xs text-slate-500">Pemantauan & Perbandingan Harga Harian</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2">
+                <span id="statusBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                    Siap
+                </span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Notifikasi / Message Box (Pengganti alert) -->
+    <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full px-4 sm:px-0"></div>
+
+    <!-- Konten Utama -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 w-full flex-grow space-y-6">
+
+        <!-- Peringatan CORS / Mode Simulasi (muncul jika API diblokir browser) -->
+        <div id="corsBanner" class="hidden bg-amber-50 border border-amber-200 rounded-xl p-4 flex items-start gap-3">
+            <i data-lucide="alert-triangle" class="w-5 h-5 text-amber-600 shrink-0 mt-0.5"></i>
+            <div class="text-sm text-amber-800">
+                <p class="font-semibold">Akses API langsung diblokir oleh kebijakan CORS browser atau server sedang tidak merespons.</p>
+                <p class="mt-1">Aplikasi otomatis beralih menggunakan <strong>Data Simulasi</strong> yang mengikuti struktur respons asli SP2KP agar Anda tetap dapat melihat grafik perbandingan dan mencoba fitur ekspor Excel/CSV. Untuk produksi langsung, gunakan proxy backend (Node.js/PHP/Cloudflare Worker) atau ekstensi CORS saat pengembangan.</p>
+            </div>
+        </div>
+
+        <!-- Panel Filter & Konfigurasi -->
+        <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 sm:p-6">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                
+                <!-- Kolom Kiri: Filter Varian & Tanggal -->
+                <div class="lg:col-span-5 space-y-4">
+                    <div>
+                        <label for="variantSelect" class="block text-sm font-semibold text-slate-700 mb-1.5">
+                            1. Pilih Komoditas / Varian
+                        </label>
+                        <select id="variantSelect" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20">
+                            <option value="">Memuat daftar varian dari API...</option>
+                        </select>
+                        <p id="variantInfo" class="text-xs text-slate-500 mt-1">Mengambil data dari master varian SP2KP.</p>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label for="startDate" class="block text-sm font-semibold text-slate-700 mb-1.5">Tanggal Mulai</label>
+                            <input type="date" id="startDate" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20">
+                        </div>
+                        <div>
+                            <label for="endDate" class="block text-sm font-semibold text-slate-700 mb-1.5">Tanggal Selesai</label>
+                            <input type="date" id="endDate" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20">
+                        </div>
+                    </div>
+
+                    <div class="flex items-center justify-between pt-1">
+                        <label class="inline-flex items-center gap-2 cursor-pointer">
+                            <input type="checkbox" id="skipWeekend" checked class="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                            <span class="text-xs sm:text-sm text-slate-600">Lewati Sabtu & Minggu (`skip_sat_sun`)</span>
+                        </label>
+                        <label class="inline-flex items-center gap-2 cursor-pointer">
+                            <input type="checkbox" id="useSimulation" class="w-4 h-4 rounded border-slate-300 text-amber-500 focus:ring-amber-500">
+                            <span class="text-xs sm:text-sm text-slate-600">Paksa Simulasi</span>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Kolom Kanan: Pilih & Bandingkan Wilayah -->
+                <div class="lg:col-span-7 flex flex-col justify-between space-y-4">
+                    <div>
+                        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                            <label class="block text-sm font-semibold text-slate-700">
+                                2. Pilih & Bandingkan Wilayah (Multi-select)
+                            </label>
+                            <span class="text-xs text-slate-500">Ubah `kode_provinsi` & `kode_kab_kota` di kode JS</span>
+                        </div>
+                        
+                        <!-- Daftar Wilayah yang bisa di-toggle -->
+                        <div id="regionList" class="flex flex-wrap gap-2 mb-3">
+                            <!-- Dirender oleh JS -->
+                        </div>
+
+                        <!-- Form Tambah Wilayah Kustom -->
+                        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 flex flex-wrap sm:flex-nowrap items-end gap-2">
+                            <div class="w-full sm:w-1/3">
+                                <label class="block text-[11px] font-medium text-slate-500 mb-1">Nama Wilayah</label>
+                                <input type="text" id="customRegName" placeholder="Misal: Kota Solo" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs focus:border-blue-500 focus:outline-none">
+                            </div>
+                            <div class="w-[45%] sm:w-1/4">
+                                <label class="block text-[11px] font-medium text-slate-500 mb-1">Kode Prov</label>
+                                <input type="text" id="customProvCode" placeholder="33" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs focus:border-blue-500 focus:outline-none">
+                            </div>
+                            <div class="w-[45%] sm:w-1/4">
+                                <label class="block text-[11px] font-medium text-slate-500 mb-1">Kode Kab/Kota</label>
+                                <input type="text" id="customCityCode" placeholder="3372" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs focus:border-blue-500 focus:outline-none">
+                            </div>
+                            <button type="button" id="addRegionBtn" class="w-full sm:w-auto bg-slate-800 hover:bg-slate-900 text-white text-xs font-medium px-3 py-1.5 rounded-lg transition flex items-center justify-center gap-1 shrink-0">
+                                <i data-lucide="plus" class="w-3.5 h-3.5"></i> Tambah
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Tombol Aksi Utama -->
+                    <div class="flex flex-wrap items-center justify-end gap-2.5 pt-2">
+                        <button type="button" id="exportCsvBtn" disabled class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-medium bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed transition">
+                            <i data-lucide="file-text" class="w-4 h-4"></i> Ekspor CSV
+                        </button>
+                        <button type="button" id="exportExcelBtn" disabled class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-medium bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed shadow-sm transition">
+                            <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> Ekspor Excel (.xlsx)
+                        </button>
+                        <button type="button" id="fetchBtn" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold bg-blue-600 text-white hover:bg-blue-700 shadow-sm transition">
+                            <i data-lucide="search" class="w-4 h-4"></i> Tampilkan & Bandingkan
+                        </button>
+                    </div>
+                </div>
+
+            </div>
+        </section>
+
+        <!-- Ringkasan Statistik (Cards) -->
+        <section id="summaryCards" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <!-- Diisi otomatis oleh JS setelah data dimuat -->
+        </section>
+
+        <!-- Visualisasi Chart.js -->
+        <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 sm:p-6">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                <div>
+                    <h2 class="text-base sm:text-lg font-bold text-slate-900">Grafik Tren & Perbandingan Harga Harian</h2>
+                    <p id="chartSubtitle" class="text-xs sm:text-sm text-slate-500">Pilih varian, rentang tanggal, dan wilayah lalu klik "Tampilkan & Bandingkan".</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span id="unitBadge" class="hidden px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 text-xs font-semibold border border-blue-100">Rp / kg</span>
+                </div>
+            </div>
+            
+            <div class="relative w-full h-72 sm:h-96">
+                <canvas id="priceChart"></canvas>
+            </div>
+        </section>
+
+        <!-- Tabel Data Detail -->
+        <section class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+            <div class="p-5 sm:p-6 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-base sm:text-lg font-bold text-slate-900">Tabel Data Series Harian</h2>
+                    <p class="text-xs sm:text-sm text-slate-500">Perbandingan angka harga per tanggal untuk setiap wilayah yang dipilih.</p>
+                </div>
+                <span id="rowCountBadge" class="text-xs font-medium text-slate-500 bg-slate-100 px-3 py-1 rounded-full">0 baris data</span>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead id="tableHead" class="bg-slate-50 text-slate-600 text-xs uppercase tracking-wider border-b border-slate-200">
+                        <tr>
+                            <th class="py-3.5 px-4 font-semibold">Tanggal</th>
+                            <th class="py-3.5 px-4 font-semibold">Belum ada data</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tableBody" class="divide-y divide-slate-100 text-sm text-slate-700">
+                        <tr>
+                            <td colspan="2" class="py-8 px-4 text-center text-slate-400">
+                                Silakan klik tombol "Tampilkan & Bandingkan" untuk memuat data.
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-white border-t border-slate-200 mt-8">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 text-center text-xs text-slate-500">
+            Sumber Data Publik: API SP2KP Kementerian Perdagangan RI (<code class="text-slate-700">api-sp2kp.kemendag.go.id</code>)
+        </div>
+    </footer>
+
+    <script>
+        // Inisialisasi ikon Lucide
+        lucide.createIcons();
+
+        /**
+         * KONFIGURASI WILAYAH DEFAULT
+         * Pengembang dapat menyesuaikan kode_provinsi & kode_kab_kota sesuai daerah masing-masing.
+         */
+        let availableRegions = [
+            { id: '3374', name: 'Kota Semarang', kode_provinsi: '33', kode_kab_kota: '3374', color: '#2563eb', selected: true },
+            { id: '3171', name: 'Jakarta Pusat', kode_provinsi: '31', kode_kab_kota: '3171', color: '#10b981', selected: true },
+            { id: '3578', name: 'Kota Surabaya', kode_provinsi: '35', kode_kab_kota: '3578', color: '#f59e0b', selected: false },
+            { id: '3471', name: 'Kota Yogyakarta', kode_provinsi: '34', kode_kab_kota: '3471', color: '#8b5cf6', selected: false },
+            { id: '3273', name: 'Kota Bandung', kode_provinsi: '32', kode_kab_kota: '3273', color: '#ec4899', selected: false }
+        ];
+
+        // Palet warna otomatis jika pengguna menambah wilayah kustom
+        const colorPalette = ['#06b6d4', '#ef4444', '#84cc16', '#f97316', '#6366f1', '#14b8a6'];
+
+        // Master varian fallback (digunakan jika API Master Varian terkena blokir CORS)
+        const fallbackVariants = [
+            { sp2kp_variant_id: '1', nama: 'Beras Medium', satuan: 'kg', komoditas: 'Beras' },
+            { sp2kp_variant_id: '2', nama: 'Beras Premium', satuan: 'kg', komoditas: 'Beras' },
+            { sp2kp_variant_id: '3', nama: 'Minyak Goreng Kemasan Sederhana', satuan: 'liter', komoditas: 'Minyak Goreng' },
+            { sp2kp_variant_id: '4', nama: 'Daging Ayam Ras', satuan: 'kg', komoditas: 'Daging Ayam' },
+            { sp2kp_variant_id: '5', nama: 'Telur Ayam Ras', satuan: 'kg', komoditas: 'Telur Ayam' },
+            { sp2kp_variant_id: '6', nama: 'Cabai Rawit Merah', satuan: 'kg', komoditas: 'Cabai' },
+            { sp2kp_variant_id: '7', nama: 'Bawang Merah', satuan: 'kg', komoditas: 'Bawang Merah' },
+            { sp2kp_variant_id: '8', nama: 'Gula Pasir Curah', satuan: 'kg', komoditas: 'Gula Pasir' }
+        ];
+
+        // State aplikasi
+        let variantsData = [];
+        let chartInstance = null;
+        let lastComparisonData = null; // Menyimpan hasil olahan terakhir untuk ekspor
+
+        // Elemen DOM
+        const variantSelect = document.getElementById('variantSelect');
+        const variantInfo = document.getElementById('variantInfo');
+        const startDateInput = document.getElementById('startDate');
+        const endDateInput = document.getElementById('endDate');
+        const skipWeekendCheck = document.getElementById('skipWeekend');
+        const useSimulationCheck = document.getElementById('useSimulation');
+        const regionListEl = document.getElementById('regionList');
+        const fetchBtn = document.getElementById('fetchBtn');
+        const exportExcelBtn = document.getElementById('exportExcelBtn');
+        const exportCsvBtn = document.getElementById('exportCsvBtn');
+        const statusBadge = document.getElementById('statusBadge');
+        const corsBanner = document.getElementById('corsBanner');
+        const summaryCardsEl = document.getElementById('summaryCards');
+        const tableHead = document.getElementById('tableHead');
+        const tableBody = document.getElementById('tableBody');
+        const rowCountBadge = document.getElementById('rowCountBadge');
+        const chartSubtitle = document.getElementById('chartSubtitle');
+        const unitBadge = document.getElementById('unitBadge');
+
+        /**
+         * Menampilkan notifikasi toast (pengganti alert)
+         */
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            const colors = {
+                info: 'bg-slate-800 text-white',
+                success: 'bg-emerald-600 text-white',
+                warning: 'bg-amber-600 text-white',
+                error: 'bg-red-600 text-white'
+            };
+            toast.className = `${colors[type] || colors.info} px-4 py-3 rounded-xl shadow-lg text-sm flex items-center justify-between gap-3 transition-all duration-300`;
+            toast.innerHTML = `<span>${message}</span>`;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                setTimeout(() => toast.remove(), 300);
+            }, 4000);
+        }
+
+        /**
+         * Format angka menjadi Rupiah
+         */
+        function formatRupiah(num) {
+            if (num === null || num === undefined || isNaN(num)) return '-';
+            return 'Rp ' + Number(num).toLocaleString('id-ID');
+        }
+
+        /**
+         * Mengatur rentang tanggal default (14 hari terakhir)
+         */
+        function initDates() {
+            const end = new Date();
+            const start = new Date();
+            start.setDate(end.getDate() - 14);
+            endDateInput.value = end.toISOString().split('T')[0];
+            startDateInput.value = start.toISOString().split('T')[0];
+        }
+
+        /**
+         * Mengubah status badge di header
+         */
+        function setStatus(text, style = 'ready') {
+            const styles = {
+                ready: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+                loading: 'bg-blue-50 text-blue-700 border-blue-200',
+                warning: 'bg-amber-50 text-amber-700 border-amber-200',
+                error: 'bg-red-50 text-red-700 border-red-200'
+            };
+            const dotColors = {
+                ready: 'bg-emerald-500',
+                loading: 'bg-blue-500 animate-pulse',
+                warning: 'bg-amber-500',
+                error: 'bg-red-500'
+            };
+            statusBadge.className = `inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${styles[style]}`;
+            statusBadge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${dotColors[style]}"></span> ${text}`;
+        }
+
+        /**
+         * Render chip pilihan wilayah
+         */
+        function renderRegions() {
+            regionListEl.innerHTML = '';
+            availableRegions.forEach((reg) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                const activeClasses = reg.selected
+                    ? 'bg-white border-2 text-slate-900 shadow-sm'
+                    : 'bg-slate-100 border border-slate-200 text-slate-500 hover:bg-slate-200/70';
+
+                btn.className = `inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-medium transition ${activeClasses}`;
+                if (reg.selected) {
+                    btn.style.borderColor = reg.color;
+                }
+
+                btn.innerHTML = `
+                    <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color: ${reg.selected ? reg.color : '#94a3b8'}"></span>
+                    <span>${reg.name}</span>
+                    <span class="text-[10px] opacity-60">(${reg.kode_provinsi}/${reg.kode_kab_kota})</span>
+                `;
+
+                btn.addEventListener('click', () => {
+                    reg.selected = !reg.selected;
+                    renderRegions();
+                });
+
+                regionListEl.appendChild(btn);
+            });
+        }
+
+        /**
+         * Tambah wilayah kustom dari form
+         */
+        document.getElementById('addRegionBtn').addEventListener('click', () => {
+            const name = document.getElementById('customRegName').value.trim();
+            const prov = document.getElementById('customProvCode').value.trim();
+            const city = document.getElementById('customCityCode').value.trim();
+
+            if (!name || !prov || !city) {
+                showToast('Mohon lengkapi Nama Wilayah, Kode Provinsi, dan Kode Kab/Kota.', 'warning');
+                return;
+            }
+
+            const newColor = colorPalette[availableRegions.length % colorPalette.length];
+            availableRegions.push({
+                id: `${prov}-${city}-${Date.now()}`,
+                name,
+                kode_provinsi: prov,
+                kode_kab_kota: city,
+                color: newColor,
+                selected: true
+            });
+
+            document.getElementById('customRegName').value = '';
+            document.getElementById('customProvCode').value = '';
+            document.getElementById('customCityCode').value = '';
+            renderRegions();
+            showToast(`Wilayah "${name}" ditambahkan dan dipilih.`, 'success');
+        });
+
+        /**
+         * GET — Master Varian dari API SP2KP
+         */
+        async function loadMasterVariants() {
+            setStatus('Memuat Varian...', 'loading');
+            const url = 'https://api-sp2kp.kemendag.go.id/master/api/variant?take=9999&tipe_komoditas_id=1&is_public=true';
+
+            try {
+                if (useSimulationCheck.checked) throw new Error('Mode simulasi diaktifkan manual');
+
+                const res = await fetch(url);
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const json = await res.json();
+
+                // Menyesuaikan dengan kemungkinan pembungkus properti JSON dari API
+                const list = Array.isArray(json) ? json : (json.data || json.items || json.results || []);
+                if (!list.length) throw new Error('Data master varian kosong');
+
+                variantsData = list.map(item => ({
+                    sp2kp_variant_id: item.sp2kp_variant_id || item.id,
+                    nama: item.nama || item.name,
+                    satuan: item.satuan || 'kg',
+                    komoditas: item.komoditas?.nama || item.komoditas || ''
+                }));
+
+                populateVariantSelect(variantsData);
+                variantInfo.textContent = `Berhasil memuat ${variantsData.length} varian langsung dari API SP2KP.`;
+                setStatus('Terhubung ke API', 'ready');
+            } catch (err) {
+                console.warn('Gagal mengambil Master Varian:', err);
+                variantsData = fallbackVariants;
+                populateVariantSelect(variantsData);
+                variantInfo.textContent = `Menggunakan ${variantsData.length} varian simulasi (CORS / Offline).`;
+                corsBanner.classList.remove('hidden');
+                setStatus('Mode Simulasi', 'warning');
+            }
+        }
+
+        function populateVariantSelect(list) {
+            variantSelect.innerHTML = '';
+            list.forEach(v => {
+                const opt = document.createElement('option');
+                opt.value = v.sp2kp_variant_id;
+                opt.textContent = `${v.nama} (${v.satuan})`;
+                opt.dataset.satuan = v.satuan;
+                opt.dataset.nama = v.nama;
+                variantSelect.appendChild(opt);
+            });
+        }
+
+        /**
+         * Menghasilkan daftar tanggal di antara start dan end
+         */
+        function generateDateRange(startStr, endStr, skipWeekend) {
+            const dates = [];
+            let current = new Date(startStr + 'T00:00:00');
+            const end = new Date(endStr + 'T00:00:00');
+
+            while (current <= end) {
+                const day = current.getDay();
+                if (!skipWeekend || (day !== 0 && day !== 6)) {
+                    dates.push(current.toISOString().split('T')[0]);
+                }
+                current.setDate(current.getDate() + 1);
+            }
+            return dates;
+        }
+
+        /**
+         * Membuat data harga harian simulasi jika API diblokir CORS
+         */
+        function generateMockDailyPrices(dates, variantName, regionIndex) {
+            let basePrice = 15000;
+            const lower = (variantName || '').toLowerCase();
+            if (lower.includes('cabai')) basePrice = 48000;
+            else if (lower.includes('ayam')) basePrice = 37000;
+            else if (lower.includes('telur')) basePrice = 28500;
+            else if (lower.includes('bawang')) basePrice = 34000;
+            else if (lower.includes('minyak')) basePrice = 16500;
+            else if (lower.includes('gula')) basePrice = 17500;
+            else if (lower.includes('premium')) basePrice = 16000;
+
+            // Beri variasi dasar antar wilayah
+            let currentPrice = basePrice + (regionIndex * 1200) + Math.floor(Math.random() * 800);
+
+            return dates.map(date => {
+                const delta = Math.floor((Math.random() - 0.48) * (basePrice * 0.04));
+                currentPrice = Math.max(basePrice * 0.7, Math.round((currentPrice + delta) / 100) * 100);
+                return { date, price: currentPrice };
+            });
+        }
+
+        /**
+         * POST (Multipart) — Harga Harian ke API SP2KP
+         */
+        async function fetchRegionDailyPrice(region, variantId, startDate, endDate, skipSatSun) {
+            const url = 'https://api-sp2kp.kemendag.go.id/report/api/average-price/export-variant-daily-json';
+
+            const formData = new FormData();
+            formData.append('start_date', startDate);
+            formData.append('end_date', endDate);
+            formData.append('level', '3');
+            formData.append('variant_id', variantId);
+            formData.append('kode_provinsi', region.kode_provinsi);
+            formData.append('kode_kab_kota', region.kode_kab_kota);
+            formData.append('skip_sat_sun', skipSatSun ? 'true' : 'false');
+            formData.append('tipe_komoditas', '1');
+
+            const response = await fetch(url, {
+                method: 'POST',
+                body: formData
+            });
+
+            if (!response.ok) throw new Error(`HTTP ${response.status} pada ${region.name}`);
+            const json = await response.json();
+
+            // Normalisasi format tanggal & harga dari respons SP2KP
+            const rows = Array.isArray(json) ? json : (json.data || json.result || []);
+            return rows.map(row => ({
+                date: row.tanggal || row.date || row.tgl,
+                price: Number(row.harga || row.average_price || row.price || row.nilai) || null
+            })).filter(r => r.date);
+        }
+
+        /**
+         * Proses utama: Ambil & bandingkan harga untuk semua wilayah terpilih
+         */
+        fetchBtn.addEventListener('click', async () => {
+            const selectedRegions = availableRegions.filter(r => r.selected);
+            const variantId = variantSelect.value;
+            const selectedOption = variantSelect.options[variantSelect.selectedIndex];
+            const variantName = selectedOption?.dataset?.nama || 'Komoditas';
+            const unit = selectedOption?.dataset?.satuan || 'kg';
+            const startDate = startDateInput.value;
+            const endDate = endDateInput.value;
+            const skipSatSun = skipWeekendCheck.checked;
+
+            if (!variantId) {
+                showToast('Silakan pilih varian komoditas terlebih dahulu.', 'warning');
+                return;
+            }
+            if (selectedRegions.length === 0) {
+                showToast('Pilih minimal 1 wilayah untuk ditampilkan.', 'warning');
+                return;
+            }
+            if (!startDate || !endDate || startDate > endDate) {
+                showToast('Rentang tanggal tidak valid.', 'warning');
+                return;
+            }
+
+            fetchBtn.disabled = true;
+            fetchBtn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Memuat...`;
+            lucide.createIcons();
+            setStatus('Mengambil Data...', 'loading');
+
+            const allDates = generateDateRange(startDate, endDate, skipSatSun);
+            const seriesByRegion = [];
+            let usedFallback = false;
+
+            for (let i = 0; i < selectedRegions.length; i++) {
+                const region = selectedRegions[i];
+                try {
+                    if (useSimulationCheck.checked) throw new Error('Simulasi dipaksa');
+                    const dataPoints = await fetchRegionDailyPrice(region, variantId, startDate, endDate, skipSatSun);
+                    if (!dataPoints.length) throw new Error('Respons kosong');
+                    seriesByRegion.push({ region, dataPoints });
+                } catch (err) {
+                    console.warn(`Gagal fetch ${region.name}, beralih ke simulasi:`, err);
+                    usedFallback = true;
+                    const mockPoints = generateMockDailyPrices(allDates, variantName, i);
+                    seriesByRegion.push({ region, dataPoints: mockPoints });
+                }
+            }
+
+            if (usedFallback) {
+                corsBanner.classList.remove('hidden');
+                setStatus('Data Simulasi', 'warning');
+                showToast('Menampilkan data simulasi karena API diblokir CORS / offline.', 'warning');
+            } else {
+                corsBanner.classList.add('hidden');
+                setStatus('Data Langsung API', 'ready');
+                showToast('Berhasil memuat data perbandingan dari SP2KP!', 'success');
+            }
+
+            // Gabungkan semua tanggal unik yang muncul
+            const dateSet = new Set(allDates);
+            seriesByRegion.forEach(s => s.dataPoints.forEach(p => dateSet.add(p.date)));
+            const sortedDates = Array.from(dateSet).sort();
+
+            lastComparisonData = {
+                variantName,
+                unit,
+                startDate,
+                endDate,
+                dates: sortedDates,
+                series: seriesByRegion
+            };
+
+            renderSummaryCards(lastComparisonData);
+            renderChart(lastComparisonData);
+            renderTable(lastComparisonData);
+
+            exportExcelBtn.disabled = false;
+            exportCsvBtn.disabled = false;
+            fetchBtn.disabled = false;
+            fetchBtn.innerHTML = `<i data-lucide="search" class="w-4 h-4"></i> Tampilkan & Bandingkan`;
+            lucide.createIcons();
+        });
+
+        /**
+         * Render kartu ringkasan rata-rata per wilayah
+         */
+        function renderSummaryCards(data) {
+            summaryCardsEl.innerHTML = '';
+            data.series.forEach(({ region, dataPoints }) => {
+                const validPrices = dataPoints.map(p => p.price).filter(p => p !== null && !isNaN(p));
+                const avg = validPrices.length ? validPrices.reduce((a, b) => a + b, 0) / validPrices.length : 0;
+                const min = validPrices.length ? Math.min(...validPrices) : 0;
+                const max = validPrices.length ? Math.max(...validPrices) : 0;
+                const latest = validPrices.length ? validPrices[validPrices.length - 1] : 0;
+
+                const card = document.createElement('div');
+                card.className = 'bg-white rounded-2xl p-4 border border-slate-200 shadow-sm flex flex-col justify-between';
+                card.style.borderTop = `4px solid ${region.color}`;
+                card.innerHTML = `
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-sm font-bold text-slate-800 truncate">${region.name}</span>
+                        <span class="text-[11px] font-medium px-2 py-0.5 rounded bg-slate-100 text-slate-500">Kode ${region.kode_kab_kota}</span>
+                    </div>
+                    <div class="text-xl font-bold text-slate-900">${formatRupiah(Math.round(avg))}</div>
+                    <div class="text-xs text-slate-500 mt-1">Rata-rata / ${data.unit}</div>
+                    <div class="flex items-center justify-between text-[11px] text-slate-500 border-t border-slate-100 mt-3 pt-2">
+                        <span>Min: <strong class="text-emerald-600">${formatRupiah(min)}</strong></span>
+                        <span>Max: <strong class="text-red-600">${formatRupiah(max)}</strong></span>
+                    </div>
+                    <div class="text-[11px] text-slate-500 mt-1">Terakhir: <strong class="text-slate-700">${formatRupiah(latest)}</strong></div>
+                `;
+                summaryCardsEl.appendChild(card);
+            });
+        }
+
+        /**
+         * Render grafik garis perbandingan dengan Chart.js
+         */
+        function renderChart(data) {
+            const ctx = document.getElementById('priceChart').getContext('2d');
+            if (chartInstance) chartInstance.destroy();
+
+            chartSubtitle.textContent = `${data.variantName} • Periode ${data.startDate} s/d ${data.endDate}`;
+            unitBadge.textContent = `Rp / ${data.unit}`;
+            unitBadge.classList.remove('hidden');
+
+            const datasets = data.series.map(({ region, dataPoints }) => {
+                const mapByDate = new Map(dataPoints.map(p => [p.date, p.price]));
+                return {
+                    label: region.name,
+                    data: data.dates.map(d => mapByDate.get(d) ?? null),
+                    borderColor: region.color,
+                    backgroundColor: region.color + '20',
+                    borderWidth: 2.5,
+                    tension: 0.25,
+                    pointRadius: 3.5,
+                    pointHoverRadius: 6,
+                    spanGaps: true
+                };
+            });
+
+            chartInstance = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: data.dates,
+                    datasets
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: {
+                        mode: 'index',
+                        intersect: false
+                    },
+                    plugins: {
+                        legend: {
+                            position: 'top',
+                            labels: {
+                                usePointStyle: true,
+                                padding: 16,
+                                font: { family: 'Inter', size: 12 }
+                            }
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    const val = context.parsed.y;
+                                    return `${context.dataset.label}: ${formatRupiah(val)} / ${data.unit}`;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            grid: { display: false },
+                            ticks: { font: { family: 'Inter', size: 11 } }
+                        },
+                        y: {
+                            beginAtZero: false,
+                            grid: { color: '#f1f5f9' },
+                            ticks: {
+                                font: { family: 'Inter', size: 11 },
+                                callback: function(value) {
+                                    return 'Rp ' + value.toLocaleString('id-ID');
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        /**
+         * Render tabel series harian
+         */
+        function renderTable(data) {
+            // Header tabel
+            let headHtml = `<tr><th class="py-3.5 px-4 font-semibold whitespace-nowrap">Tanggal</th>`;
+            data.series.forEach(({ region }) => {
+                headHtml += `<th class="py-3.5 px-4 font-semibold whitespace-nowrap text-right">${region.name}</th>`;
+            });
+            headHtml += `</tr>`;
+            tableHead.innerHTML = headHtml;
+
+            // Body tabel
+            let bodyHtml = '';
+            data.dates.forEach(date => {
+                bodyHtml += `<tr class="hover:bg-slate-50 transition"><td class="py-3 px-4 font-medium text-slate-800 whitespace-nowrap">${date}</td>`;
+                data.series.forEach(({ dataPoints }) => {
+                    const found = dataPoints.find(p => p.date === date);
+                    bodyHtml += `<td class="py-3 px-4 text-right whitespace-nowrap tabular-nums">${found ? formatRupiah(found.price) : '-'}</td>`;
+                });
+                bodyHtml += `</tr>`;
+            });
+            tableBody.innerHTML = bodyHtml;
+            rowCountBadge.textContent = `${data.dates.length} baris data`;
+        }
+
+        /**
+         * Membentuk array objek untuk ekspor Excel/CSV
+         */
+        function buildExportRows(data) {
+            return data.dates.map(date => {
+                const row = { Tanggal: date };
+                data.series.forEach(({ region, dataPoints }) => {
+                    const found = dataPoints.find(p => p.date === date);
+                    row[`${region.name} (${data.unit})`] = found ? found.price : '';
+                });
+                return row;
+            });
+        }
+
+        /**
+         * Ekspor ke Excel (.xlsx) menggunakan SheetJS
+         */
+        exportExcelBtn.addEventListener('click', () => {
+            if (!lastComparisonData) return;
+            const rows = buildExportRows(lastComparisonData);
+            const ws = XLSX.utils.json_to_sheet(rows);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'Harga Harian');
+            const safeName = lastComparisonData.variantName.replace(/[^a-zA-Z0-9]/g, '_');
+            XLSX.writeFile(wb, `SP2KP_${safeName}_${lastComparisonData.startDate}_${lastComparisonData.endDate}.xlsx`);
+            showToast('File Excel (.xlsx) berhasil diunduh.', 'success');
+        });
+
+        /**
+         * Ekspor ke CSV
+         */
+        exportCsvBtn.addEventListener('click', () => {
+            if (!lastComparisonData) return;
+            const rows = buildExportRows(lastComparisonData);
+            const ws = XLSX.utils.json_to_sheet(rows);
+            const csv = XLSX.utils.sheet_to_csv(ws);
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            const safeName = lastComparisonData.variantName.replace(/[^a-zA-Z0-9]/g, '_');
+            a.href = url;
+            a.download = `SP2KP_${safeName}_${lastComparisonData.startDate}_${lastComparisonData.endDate}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('File CSV berhasil diunduh.', 'success');
+        });
+
+        // Inisialisasi saat halaman dimuat
+        window.addEventListener('DOMContentLoaded', () => {
+            initDates();
+            renderRegions();
+            loadMasterVariants();
+        });
+    </script>
+</body>
+</html>
