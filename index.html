@@ -69,12 +69,12 @@
                 <div class="lg:col-span-5 space-y-4">
                     <div>
                         <label for="variantSelect" class="block text-sm font-semibold text-slate-700 mb-1.5">
-                            1. Pilih Komoditas
+                            1. Pilih Varian Komoditas
                         </label>
                         <select id="variantSelect" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-800 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20">
-                            <option value="">Memuat daftar komoditas dari API...</option>
+                            <option value="">Memuat daftar varian komoditas dari API...</option>
                         </select>
-                        <p id="variantInfo" class="text-xs text-slate-500 mt-1">Mengambil data komoditas dari API SP2KP.</p>
+                        <p id="variantInfo" class="text-xs text-slate-500 mt-1">Mengambil data varian komoditas dari API SP2KP.</p>
                     </div>
 
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -430,9 +430,9 @@
                         : (item.komoditas || '');
                     const varianNama = item.nama || item.name || item.nama_varian || '';
                     return {
-                        // Gunakan komoditas_id sebagai variant_id untuk endpoint harga harian
-                        sp2kp_variant_id: item.komoditas_id ?? item.sp2kp_variant_id ?? item.variant_id ?? item.id,
-                        nama: komoditasNama || varianNama || 'Tanpa Nama',
+                        // Gunakan kolom "id" dari endpoint variant sebagai variant_id untuk endpoint harga harian
+                        sp2kp_variant_id: item.id ?? item.sp2kp_variant_id ?? item.variant_id ?? item.komoditas_id,
+                        nama: varianNama || komoditasNama || 'Tanpa Nama',
                         satuan: satuanText,
                         komoditas: komoditasNama
                     };
